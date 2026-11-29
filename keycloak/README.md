@@ -48,26 +48,40 @@ docker compose up -d --build
 | `banque-b@test.tn` | `BANQUE` | `Demo2026!` |
 
 Les mots de passe sont définitifs (pas d'action `UPDATE_PASSWORD`). Chaque
-compte a un identifiant Keycloak fixe (`0b1e6f3a-0000-4000-8000-00000000000N`),
-prévu pour le relier au compte local de Dons (colonne `keycloak_id`).
+compte a un identifiant Keycloak fixe :
 
-> **Limite actuelle** : les comptes de démo créés par Dons (`ComptesDeTest`)
-> n'ont pas encore de `keycloak_id`. Leur jeton Keycloak est donc refusé par
-> Dons (403) sur les routes métier, tant que `ComptesDeTest` ne renseigne pas
-> ces identifiants. Un donneur inscrit par `POST /api/v1/donneurs` est, lui,
-> relié automatiquement.
+| Compte | Identifiant Keycloak (`sub` du jeton) |
+|---|---|
+| `donneur@test.tn` | `0b1e6f3a-0000-4000-8000-000000000001` |
+| `hopital@test.tn` | `0b1e6f3a-0000-4000-8000-000000000002` |
+| `banque-a@test.tn` | `0b1e6f3a-0000-4000-8000-000000000003` |
+| `banque-b@test.tn` | `0b1e6f3a-0000-4000-8000-000000000004` |
 
-## Obtenir un jeton (client `hema-dev`)
+Au démarrage, `ComptesDeTest` (service `dons`) recopie ces identifiants dans la
+colonne `keycloak_id` des comptes locaux (et relie un compte déjà existant).
+Dons retrouve ainsi le compte à partir du claim `sub` du jeton. **Ces
+identifiants doivent rester identiques dans le realm et dans `ComptesDeTest`**
+(vérifié par `ComptesDeTestTest`). Un donneur inscrit par
+`POST /api/v1/donneurs` est relié automatiquement.
+
+## Obtenir un jeton (client `hema-dev`) et appeler la Gateway
 
 ```powershell
 $jeton = (curl.exe -s -X POST http://localhost:8090/realms/hema/protocol/openid-connect/token `
   -d grant_type=password -d client_id=hema-dev `
-  -d username=donneur@test.tn -d "password=Demo2026!" | ConvertFrom-Json).access_token
+  -d username=donneur@test.tn --data-urlencode "password=Demo2026!" | ConvertFrom-Json).access_token
 curl.exe -s http://localhost:8082/api/v1/dons -H "Authorization: Bearer $jeton"
 ```
 
-Le jeton doit être demandé sur `http://localhost:8090` : son claim `iss`
-(`http://localhost:8090/realms/hema`) est celui que vérifie le service `dons`.
+- Le jeton doit être demandé sur `http://localhost:8090` : son claim `iss`
+  (`http://localhost:8090/realms/hema`) est celui que vérifie le service `dons`.
+- Il expire au bout de 5 minutes : le redemander au besoin.
+- **Juste après `docker compose up`, la Gateway (port 8082) peut répondre 503**
+  pendant quelques secondes (jusqu'à ~30 s) : son cache Eureka ne connaît pas
+  encore Dons. Attendre et réessayer ; sans jeton, la réponse normale est 401.
+
+Parcours de test complet (don, demande d'hôpital, stock, inscription) :
+`services/registre-service/TEST_E2E_DONS.md`, section A.
 
 ## Variables d'environnement Compose
 

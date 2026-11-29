@@ -7,6 +7,98 @@ Tout le code est sur la branche **Malek** : pas de worktree ni d'autre branche �
 > Commandes pour **Windows PowerShell 5.1**, depuis `C:\Users\malek\Projet_SOA`.
 > Utiliser `curl.exe` (dans PowerShell, `curl` est un alias de `Invoke-WebRequest`).
 
+Deux façons de tester :
+- **§ A — Docker Compose + Keycloak + Gateway** (recommandé, utilisé pour la démo) ;
+- **§ 1 à § 3 — lancement local service par service**, sans Keycloak (connexion par `/auth/login` de Dons).
+
+---
+
+## A. Parcours complet avec Docker Compose, Keycloak et la Gateway
+
+### A.1 Démarrer
+```powershell
+copy .env.example .env          # une seule fois (valeurs de démo, jamais commité)
+docker compose up -d --build
+docker compose ps               # attendre que tous les services soient « healthy »
+```
+Après une modification de `keycloak/realm-hema.json` : `docker compose down -v` (efface aussi les
+bases) puis `docker compose up -d --build`, pour que le realm soit réimporté.
+
+> ⚠️ **Gateway 503 juste après le démarrage** : la Gateway relaie `/api/**` vers Dons via Eureka.
+> Pendant quelques secondes (jusqu'à ~30 s), son cache Eureka ne connaît pas encore Dons : elle
+> répond `503 Service Unavailable`. Attendre et réessayer ; sans jeton, la réponse normale est `401`.
+> ```powershell
+> curl.exe -s -o NUL -w "%{http_code}`n" http://localhost:8082/api/v1/dons   # 401 = prêt
+> ```
+
+| Adresse | Rôle |
+|---|---|
+| http://localhost:8082/api/v1 | **Gateway** (point d'entrée de l'API, relaie vers Dons) |
+| http://localhost:8090 | Keycloak (console : admin / admin, realm `hema`) |
+| http://localhost:8761 | Eureka |
+| http://localhost:8083/ws/registre.wsdl | WSDL du Registre |
+| http://localhost:9411 | Zipkin |
+| http://localhost:1080 | MailDev (e-mails envoyés par notification-service) |
+
+### A.2 Comptes de démo (realm `hema`, mot de passe `Demo2026!`)
+
+| Compte | Rôle | Lié dans Dons à |
+|---|---|---|
+| `donneur@test.tn` | DONNEUR | donneur TN-00000001, O− |
+| `hopital@test.tn` | HOPITAL | Hôpital Démo |
+| `banque-a@test.tn` | BANQUE | BANQUE-A |
+| `banque-b@test.tn` | BANQUE | BANQUE-B |
+
+Les comptes Keycloak ont des identifiants fixes (`0b1e6f3a-0000-4000-8000-00000000000N`) ;
+`ComptesDeTest` les recopie dans la colonne `keycloak_id` de Dons, qui retrouve ainsi le compte
+local à partir du claim `sub` du jeton.
+
+### A.3 Fonctions (à coller dans le terminal)
+Le jeton est obtenu auprès de Keycloak avec le client de développement **`hema-dev`**
+(connexion par mot de passe, sans le front). Il expire au bout de 5 minutes : le redemander au besoin.
+```powershell
+$GW = "http://localhost:8082/api/v1"
+$KC = "http://localhost:8090/realms/hema/protocol/openid-connect/token"
+function Jeton($email) {
+  (curl.exe -s -X POST $KC -d grant_type=password -d client_id=hema-dev `
+     -d "username=$email" --data-urlencode "password=Demo2026!" | ConvertFrom-Json).access_token }
+function Api($methode, $chemin, $jeton, $corps) {
+  $a = @("-s", "-w", "`nHTTP %{http_code}`n", "-X", $methode, "$GW$chemin", "-H", "Authorization: Bearer $jeton")
+  if ($corps) { $f = New-TemporaryFile; [IO.File]::WriteAllText($f, ($corps | ConvertTo-Json -Compress))
+                $a += @("-H", "Content-Type: application/json", "--data-binary", "@$f") }
+  curl.exe @a }
+$TD = Jeton "donneur@test.tn"; $TH = Jeton "hopital@test.tn"
+$TA = Jeton "banque-a@test.tn"; $TB = Jeton "banque-b@test.tn"
+```
+
+### A.4 Cas de test
+```powershell
+# 1. Stock O- de BANQUE-A (compte banque)                         → 200
+Api GET "/stocks?groupeSanguin=O_NEGATIF&codeBanque=BANQUE-A" $TA
+# 2. Don de donneur@test.tn (TN-00000001)                           → 201 ACCEPTEE, REG-TN-00000001-aaaammjj
+Api POST "/dons" $TD @{ codeBanque = "BANQUE-A" }
+# 3. Historique du donneur                                          → 200
+Api GET "/dons" $TD
+# 4. Stock O- de BANQUE-A                                           → 200, disponibles = avant + 1
+Api GET "/stocks?groupeSanguin=O_NEGATIF&codeBanque=BANQUE-A" $TA
+# 5. Demande d'hôpital : 4 poches O-                                → 201, BANQUE-A x2 + BANQUE-B x2
+$rep = Api POST "/demandes" $TH @{ groupeSanguin = "O_NEGATIF"; quantite = 4; urgence = "URGENTE" }; $rep
+$idDemande = (($rep -split "`n")[0] | ConvertFrom-Json).id
+# 6. Annulation de la demande                                       → 200 ANNULEE, poches libérées
+Api PATCH "/demandes/$idDemande/annulation" $TH
+# 7. Nouveau donneur : inscription publique, jeton, don            → 201, jeton, 201 ACCEPTEE
+$email = "nouveau-" + (Get-Date -Format "HHmmss") + "@test.tn"; $f = New-TemporaryFile
+[IO.File]::WriteAllText($f, (@{ nom = "Nouveau Donneur"; email = $email; motDePasse = "Demo2026!";
+  identifiantNational = "TN-00000002"; dateNaissance = "1990-05-10"; poids = 70; groupeSanguin = "O_POSITIF" } | ConvertTo-Json -Compress))
+curl.exe -s -w "`nHTTP %{http_code}`n" -X POST "$GW/donneurs" -H "Content-Type: application/json" --data-binary "@$f"
+$TN = Jeton $email; Api POST "/dons" $TN @{ codeBanque = "BANQUE-A" }
+```
+Remarques :
+- Un même donneur ne peut redonner qu'après 56 jours (2ᵉ don → `REFUSEE`, « délai insuffisant »).
+  Le Registre remet les dates de don de `data.sql` à zéro à chaque redémarrage : `docker compose restart registre-service`.
+- Un identifiant national ne peut être inscrit qu'une fois : pour rejouer le cas 7, prendre un autre
+  identifiant éligible du Registre (TN-00000003 A−, TN-00000009 O−…) ou repartir d'une base vide (`down -v`).
+
 ---
 
 ## 0. Ce que fait Dons sur `POST /api/v1/dons` (`ServiceDon.traiterDon`)
@@ -35,7 +127,7 @@ son `identifiantNational` est celui saisi à l'inscription dans Dons.
 
 ---
 
-## 1. Démarrage en local
+## 1. Démarrage en local (service par service, sans Keycloak)
 
 | Service | Port | Remarque |
 |---|---|---|
