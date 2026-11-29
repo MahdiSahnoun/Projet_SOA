@@ -1,45 +1,76 @@
 # Projet_SOA
-# Héma — Frontend de coordination du don de sang
+# Héma — Plateforme de coordination du don de sang
 
-Application React, TypeScript et Vite pour les donneurs, les hôpitaux et les banques de sang. Les appels REST sont centralisés dans `frontend/src/services/api.ts` et préfixés par `/api/v1`.
+Projet SOA : backend Spring Boot (`services/`) et front React, TypeScript et Vite (`frontend/`)
+pour les donneurs, les hôpitaux et les banques de sang. Les appels REST du front sont centralisés
+dans `frontend/src/services/api.ts` et préfixés par `/api/v1`.
 
 ## Prérequis
 
-- Node.js 20.19+ ou 22.12+
-- pnpm
-- API Spring Boot démarrée sur le port `8081`
+- Docker Desktop (backend, Keycloak, bases, Kafka…)
+- Node.js 20.19+ ou 22.12+ et pnpm (front)
 
-## Développement
+## Lancer le projet
 
-```bash
-cd frontend
-pnpm install
-pnpm dev
-```
+1. Backend, depuis la racine du dépôt :
 
-Le serveur de développement écoute sur `http://localhost:5173`. En l’absence de `VITE_API_URL`, Vite transmet `/api` au backend `http://localhost:8081` afin d’éviter les problèmes CORS.
+   ```bash
+   copy .env.example .env        # une seule fois (valeurs de démo, jamais commité)
+   docker compose up -d --build
+   docker compose ps             # attendre que les services soient « healthy »
+   ```
 
-## Variables d’environnement
+2. Front, dans un second terminal :
 
-Créer `.env.local` à partir des paramètres de votre environnement, sans y inscrire de secrets partagés :
+   ```bash
+   cd frontend
+   pnpm install
+   pnpm dev
+   ```
 
-```env
-VITE_API_URL=http://localhost:8081
-```
+3. Ouvrir http://localhost:5173 et se connecter avec un compte de démonstration.
 
-Le client ajoute le préfixe `/api/v1` automatiquement. Le mot de passe des comptes de démonstration n’est jamais intégré à l’application.
+Le front appelle `/api/...` sur son propre serveur (http://localhost:5173) ; Vite relaie ces
+appels vers la **Gateway** sur `http://localhost:8082`, qui les transmet au service Dons. Il n'y
+a donc rien à configurer : **ne pas définir `VITE_API_URL`** (en particulier pas vers `8081`, le
+port direct de Dons, qui contournerait la Gateway et provoquerait des erreurs CORS).
+Juste après `docker compose up`, la Gateway peut répondre 503 quelques secondes, le temps de
+découvrir Dons dans Eureka : attendre et recharger la page.
 
 ## Comptes de démonstration
 
-Les comptes `donneur@test.tn`, `hopital@test.tn`, `banque-a@test.tn` et `banque-b@test.tn` sont créés/configurés côté backend à l’aide de `COMPTES_TEST_MDP`. Utiliser le mot de passe fourni par l’environnement d’exécution.
+Connexion via Keycloak (bouton « Se connecter avec HÉMA »), mot de passe `Demo2026!` :
 
-## Construction
+| Compte | Rôle | Espace |
+|---|---|---|
+| `donneur@test.tn` | Donneur (TN-00000001, O−) | proposer un don, historique, profil et alertes |
+| `hopital@test.tn` | Hôpital | demandes de poches, suivi, annulation, stock du réseau |
+| `banque-a@test.tn` | Banque de sang | stock et poches de BANQUE-A |
+| `banque-b@test.tn` | Banque de sang | stock et poches de BANQUE-B |
+
+Le jeton Keycloak est renouvelé automatiquement ; si la session Keycloak a expiré, le front
+revient sur la page de connexion avec le message « Votre session a expiré, reconnectez-vous. ».
+
+## Adresses utiles
+
+| Adresse | Rôle |
+|---|---|
+| http://localhost:5173 | Front (pnpm dev) |
+| http://localhost:8082/api/v1 | Gateway (API) |
+| http://localhost:8090 | Keycloak (console : admin / admin, realm `hema`) |
+| http://localhost:8761 | Eureka |
+| http://localhost:8083/ws/registre.wsdl | WSDL du Registre |
+| http://localhost:9411 | Zipkin |
+| http://localhost:1080 | MailDev (e-mails de notification) |
+
+Guide de test complet : `services/registre-service/TEST_E2E_DONS.md` (section A).
+
+## Construction du front
 
 ```bash
 cd frontend
 pnpm build
 ```
-
 ## Fonctionnalités
 
 - Connexion JWT et inscription donneur, expiration de session, redirection par rôle et contrôle d’accès.

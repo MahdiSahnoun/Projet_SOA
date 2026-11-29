@@ -30,6 +30,25 @@ const CONFIGURATION_OIDC: UserManagerSettings = {
   response_type: 'code',
   scope: 'openid profile email roles',
   userStore: new WebStorageStateStore({ store: window.sessionStorage }),
+  // Le jeton d'accès Keycloak vit 5 minutes : il est renouvelé automatiquement
+  // (refresh token, sans iframe) une minute avant son expiration.
+  automaticSilentRenew: true,
+  accessTokenExpiringNotificationTimeInSeconds: 60,
+}
+
+/** Message affiché sur /login quand la session n'a pas pu être prolongée. */
+export const MESSAGE_SESSION_EXPIREE = 'Votre session a expiré, reconnectez-vous.'
+const CLE_MOTIF_DECONNEXION = 'hema.motifDeconnexion'
+
+/** Lit (une seule fois) le motif de la dernière déconnexion forcée, ou `null`. */
+export function lireMotifDeconnexion(): string | null {
+  try {
+    const motif = window.sessionStorage.getItem(CLE_MOTIF_DECONNEXION)
+    window.sessionStorage.removeItem(CLE_MOTIF_DECONNEXION)
+    return motif
+  } catch {
+    return null
+  }
 }
 
 /** Instance unique partagée par toute l'application. */
@@ -101,6 +120,13 @@ let sessionCache: SessionOidc | null = null
 
 userManager.events.addUserLoaded((utilisateur) => { sessionCache = versSession(utilisateur) })
 userManager.events.addUserUnloaded(() => { sessionCache = null })
+// Renouvellement automatique impossible (session Keycloak terminée) : on prévient l'utilisateur.
+userManager.events.addSilentRenewError(() => { void purgerSession(MESSAGE_SESSION_EXPIREE) })
+userManager.events.addAccessTokenExpired(() => {
+  void renouvelerSilencieusement().then((utilisateur) => {
+    if (!utilisateur || utilisateur.expired) void purgerSession(MESSAGE_SESSION_EXPIREE)
+  })
+})
 
 /**
  * Renouvellement silencieux via `signinSilent()` (jeton de rafraîchissement si
@@ -188,7 +214,11 @@ export function sessionCourante(): SessionOidc | null {
  */
 export async function jetonValide(): Promise<string | null> {
   let utilisateur = await userManager.getUser().catch(() => null)
-  if (utilisateur?.expired) utilisateur = await renouvelerSilencieusement()
+  // Marge de 30 s : un jeton sur le point d'expirer est renouvelé avant l'appel,
+  // pour ne pas recevoir un 401 pendant la requête.
+  if (utilisateur && (utilisateur.expired || (utilisateur.expires_in ?? 0) < 30)) {
+    utilisateur = await renouvelerSilencieusement()
+  }
   return utilisateur && !utilisateur.expired ? utilisateur.access_token : null
 }
 
@@ -207,11 +237,14 @@ export async function jetonValide(): Promise<string | null> {
  */
 let purgeEnCours = false
 
-export async function purgerSession(): Promise<void> {
+export async function purgerSession(motif?: string): Promise<void> {
   if (purgeEnCours) return
   purgeEnCours = true
   try {
     sessionCache = null
+    if (motif) {
+      try { window.sessionStorage.setItem(CLE_MOTIF_DECONNEXION, motif) } catch { /* stockage indisponible */ }
+    }
     await userManager.removeUser().catch(() => { /* purge best-effort */ })
     if (window.location.pathname !== '/login') window.location.replace('/login')
   } finally {

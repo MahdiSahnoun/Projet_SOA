@@ -1,6 +1,6 @@
 import axios from 'axios'
 import type { Demande, Don, PageResult, Stock } from '../types'
-import { jetonValide, purgerSession } from './oidc'
+import { jetonValide, MESSAGE_SESSION_EXPIREE, purgerSession } from './oidc'
 
 const apiOrigin = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 export const api = axios.create({ baseURL: apiOrigin ? `${apiOrigin}/api/v1` : '/api/v1', timeout: 12000, headers: { 'Content-Type': 'application/json' } })
@@ -18,7 +18,7 @@ api.interceptors.response.use((response) => response, (error) => {
   const url: string = error.config?.url || ''
   // 401 : session invalide ou expirée -> purge locale et retour sur /login (sauf endpoints d'authentification publics).
   // Jamais de redirection Keycloak automatique : la reconnexion reste une action explicite de l'utilisateur.
-  if (statut === 401 && !url.includes('/auth/')) void purgerSession()
+  if (statut === 401 && !url.includes('/auth/')) void purgerSession(MESSAGE_SESSION_EXPIREE)
   const detail = error.response?.data?.detail
   error.userMessage = detail || (statut === 409 ? 'Cette action entre en conflit avec l’état actuel.' : statut === 503 ? 'Le service est temporairement indisponible.' : statut === 403 ? 'Accès refusé : votre compte n’est pas autorisé pour cette action.' : error.response ? 'Une erreur est survenue. Vérifiez les informations saisies.' : 'Connexion impossible. Vérifiez que le serveur est accessible.')
   return Promise.reject(error)

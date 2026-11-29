@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
@@ -6,12 +6,15 @@ import { z } from 'zod'
 import { Activity, ArrowRight, Droplet, Heart, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
 import { authService } from '../services/api'
-import { connexion } from '../services/oidc'
+import { connexion, lireMotifDeconnexion } from '../services/oidc'
 import { bloodTypes, bloodLabels } from '../types'
 
 const signupSchema = z.object({ nom:z.string().min(2,'Le nom doit contenir au moins 2 caractères.'), email:z.email('Adresse e-mail invalide.'), motDePasse:z.string().min(8,'8 caractères minimum.').max(100), telephone:z.string().min(8,'Numéro de téléphone invalide.'), identifiantNational:z.string().min(4,'Identifiant invalide.'), dateNaissance:z.string().refine((v)=>!!v && new Date(v)<new Date(),'La date doit être dans le passé.'), poids:z.coerce.number().min(50,'Poids minimum : 50 kg.'), groupeSanguin:z.enum(bloodTypes) })
 export function AuthPage({ signup=false }: { signup?: boolean }) {
  const [pending,setPending]=useState(false)
+ // Motif d'une déconnexion forcée (ex. session expirée), affiché une seule fois.
+ const [motif,setMotif]=useState<string|null>(null)
+ useEffect(()=>{const m=lireMotifDeconnexion();if(m){setMotif(m);toast.warning(m)}},[])
  const form=useForm<any>({resolver:zodResolver(signupSchema), defaultValues:{ email:'',motDePasse:'',nom:'',telephone:'',identifiantNational:'',dateNaissance:'',poids:50,groupeSanguin:'O_NEGATIF' }})
  // Connexion : redirection vers Keycloak (Authorization Code + PKCE). Le mot de passe est saisi
  // exclusivement sur la page Keycloak et n'est jamais transmis au frontend.
@@ -27,6 +30,7 @@ export function AuthPage({ signup=false }: { signup?: boolean }) {
  <label>Mot de passe<input {...form.register('motDePasse')} type="password" autoComplete={signup?'new-password':'current-password'} placeholder={signup?'8 caractères minimum':'••••••••••'} />{form.formState.errors.motDePasse && <small>{String(form.formState.errors.motDePasse.message)}</small>}</label>
  <div className="form-two"><label>Téléphone<input {...form.register('telephone')} placeholder="22 123 456" />{form.formState.errors.telephone && <small>{String(form.formState.errors.telephone.message)}</small>}</label><label>Identifiant national<input {...form.register('identifiantNational')} placeholder="TN-00000001" />{form.formState.errors.identifiantNational && <small>{String(form.formState.errors.identifiantNational.message)}</small>}</label></div><div className="form-two"><label>Date de naissance<input {...form.register('dateNaissance')} type="date" />{form.formState.errors.dateNaissance && <small>{String(form.formState.errors.dateNaissance.message)}</small>}</label><label>Poids (kg)<input {...form.register('poids')} type="number" min="50" />{form.formState.errors.poids && <small>{String(form.formState.errors.poids.message)}</small>}</label></div><label>Groupe sanguin<select {...form.register('groupeSanguin')}>{bloodTypes.map(type=><option value={type} key={type}>{bloodLabels[type]}</option>)}</select></label></>}
  {signup && <button className="primary-button auth-submit" disabled={pending}>{pending ? <><span className="spinner"/>Création…</> : <>Créer mon compte<ArrowRight /></>}</button>}
+ {!signup && motif && <div className="form-note" role="alert"><ShieldCheck />{motif}</div>}
  {!signup && <div className="auth-form"><button type="button" className="primary-button auth-submit" disabled={pending} onClick={handleConnexion}>{pending ? <><span className="spinner"/>Redirection…</> : <>Se connecter avec HÉMA<ArrowRight /></>}</button><div className="form-inline"><button type="button" className="text-button" onClick={()=>toast.info('Contactez votre administrateur pour réinitialiser votre mot de passe.')}>Mot de passe oublié ?</button></div></div>}
  </form><div className="auth-switch">{signup?'Déjà un compte ?':'Vous n’avez pas encore de compte ?'} <Link to={signup?'/login':'/inscription'}>{signup?'Se connecter':'Créer un compte donneur'}</Link></div><div className="auth-security"><ShieldCheck /> Vos données de santé sont traitées en toute confidentialité</div></div><div className="auth-panel-footer"><span>© 2026 Héma</span><span>Un geste. Une vie.</span></div></section>
  </main>
