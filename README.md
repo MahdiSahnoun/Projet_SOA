@@ -1,7 +1,7 @@
 # Projet_SOA
 # Héma — Frontend de coordination du don de sang
 
-Application React, TypeScript et Vite pour les donneurs, les hôpitaux et les banques de sang. Les appels REST sont centralisés dans `src/services/api.ts` et préfixés par `/api/v1`.
+Application React, TypeScript et Vite pour les donneurs, les hôpitaux et les banques de sang. Les appels REST sont centralisés dans `frontend/src/services/api.ts` et préfixés par `/api/v1`.
 
 ## Prérequis
 
@@ -12,6 +12,7 @@ Application React, TypeScript et Vite pour les donneurs, les hôpitaux et les ba
 ## Développement
 
 ```bash
+cd frontend
 pnpm install
 pnpm dev
 ```
@@ -35,6 +36,7 @@ Les comptes `donneur@test.tn`, `hopital@test.tn`, `banque-a@test.tn` et `banque-
 ## Construction
 
 ```bash
+cd frontend
 pnpm build
 ```
 

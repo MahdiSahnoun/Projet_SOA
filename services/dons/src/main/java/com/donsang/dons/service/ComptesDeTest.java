@@ -29,7 +29,7 @@ public class ComptesDeTest implements CommandLineRunner {
     private static final Logger LOG = LoggerFactory.getLogger(ComptesDeTest.class);
 
     /**
-     * Identifiants Keycloak fixes des comptes de démo, définis dans keycloak/realm-hema.json.
+     * Identifiants Keycloak fixes des comptes de démo, définis dans infra/keycloak/realm-hema.json.
      * Avec le profil keycloak, Dons retrouve le compte local par le claim « sub » du jeton
      * (UtilisateurConnecte → findByKeycloakId) : ces valeurs doivent rester identiques au realm.
      */

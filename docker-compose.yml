@@ -112,7 +112,7 @@ services:
       - "8090:8090"
     volumes:
       - keycloak_data:/opt/keycloak/data
-      - ./keycloak/realm-hema.json:/opt/keycloak/data/import/realm-hema.json:ro
+      - ./infra/keycloak/realm-hema.json:/opt/keycloak/data/import/realm-hema.json:ro
     healthcheck:
       test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e \"GET /health/ready HTTP/1.1\\r\\nhost: localhost\\r\\nConnection: close\\r\\n\\r\" >&3 && grep -m 1 \"200 OK\" <&3'"]
       interval: 15s

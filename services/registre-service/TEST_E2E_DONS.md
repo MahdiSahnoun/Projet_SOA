@@ -21,7 +21,7 @@ copy .env.example .env          # une seule fois (valeurs de démo, jamais commi
 docker compose up -d --build
 docker compose ps               # attendre que tous les services soient « healthy »
 ```
-Après une modification de `keycloak/realm-hema.json` : `docker compose down -v` (efface aussi les
+Après une modification de `infra/keycloak/realm-hema.json` : `docker compose down -v` (efface aussi les
 bases) puis `docker compose up -d --build`, pour que le realm soit réimporté.
 
 > ⚠️ **Gateway 503 juste après le démarrage** : la Gateway relaie `/api/**` vers Dons via Eureka.

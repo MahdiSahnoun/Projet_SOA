@@ -87,7 +87,7 @@ class ComptesDeTestTest {
                         .isEqualTo(keycloakId));
     }
 
-    /** Les identifiants du code doivent être exactement ceux de keycloak/realm-hema.json. */
+    /** Les identifiants du code doivent être exactement ceux de infra/keycloak/realm-hema.json. */
     @Test
     void identifiantsIdentiquesAuRealm() throws Exception {
         JsonNode realm = new ObjectMapper().readTree(trouverRealm());
@@ -104,12 +104,12 @@ class ComptesDeTestTest {
     private static File trouverRealm() {
         File dossier = new File(System.getProperty("user.dir")).getAbsoluteFile();
         while (dossier != null) {
-            File realm = new File(dossier, "keycloak/realm-hema.json");
+            File realm = new File(dossier, "infra/keycloak/realm-hema.json");
             if (realm.isFile()) {
                 return realm;
             }
             dossier = dossier.getParentFile();
         }
-        throw new AssertionError("keycloak/realm-hema.json introuvable depuis " + System.getProperty("user.dir"));
+        throw new AssertionError("infra/keycloak/realm-hema.json introuvable depuis " + System.getProperty("user.dir"));
     }
 }
