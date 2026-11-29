@@ -34,6 +34,9 @@ public class PocheSang {
     @Column(name = "date_peremption", nullable = false)
     private LocalDate datePeremption;
 
+    @Column(name = "volume_ml")
+    private Integer volumeMl;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private StatutPoche statut;
@@ -48,11 +51,17 @@ public class PocheSang {
 
     public PocheSang(String id, Banque banque, GroupeSanguin groupe,
                      LocalDate dateCollecte, LocalDate datePeremption) {
+        this(id, banque, groupe, dateCollecte, datePeremption, 450);
+    }
+
+    public PocheSang(String id, Banque banque, GroupeSanguin groupe,
+                     LocalDate dateCollecte, LocalDate datePeremption, int volumeMl) {
         this.id = id;
         this.banque = banque;
         this.groupe = groupe;
         this.dateCollecte = dateCollecte;
         this.datePeremption = datePeremption;
+        this.volumeMl = volumeMl;
         this.statut = StatutPoche.DISPONIBLE;
     }
 
@@ -61,6 +70,7 @@ public class PocheSang {
     public GroupeSanguin getGroupe() { return groupe; }
     public LocalDate getDateCollecte() { return dateCollecte; }
     public LocalDate getDatePeremption() { return datePeremption; }
+    public Integer getVolumeMl() { return volumeMl; }
     public StatutPoche getStatut() { return statut; }
     public String getReferenceReservation() { return referenceReservation; }
     public long getVersion() { return version; }
