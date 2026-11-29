@@ -3,6 +3,7 @@ import { ArrowUpRight, Droplet, TriangleAlert } from 'lucide-react'
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { toast } from 'sonner'
 import { messageErreur } from '../services/api'
+import { BloodTypeBadge } from './Badges'
 import { bloodLabels, bloodTypes, type Stock, type Urgency, urgencyLabels } from '../types'
 
 // Composants partagés par les espaces donneur, hôpital et banque (extraits de WorkspacePage).
@@ -19,6 +20,9 @@ export function EmptyState({title,body,action}:{title:string;body:string;action?
 export const Chargement = () => <div className="skeleton-stack"><i/><i/><i/></div>
 
 export function UrgencyBadge({value}:{value:Urgency}){return <span className={`urgency urgency-${value.toLowerCase()}`}>{value==='VITALE'&&<i/>}{urgencyLabels[value]}</span>}
+
+/** Les 8 groupes avec jauge et seuil critique (moins de 5 poches). */
+export function StockList({items}:{items:Stock[]}){return <div className="stock-list">{bloodTypes.map(type=>{const qty=items.filter(item=>item.groupeSanguin===type).reduce((s,x)=>s+x.disponibles,0);return <div className="stock-row" key={type}><BloodTypeBadge value={type}/><div className="stock-meter"><i style={{width:`${Math.min(qty*5,100)}%`}}/></div><strong>{qty}</strong>{qty<5?<span className="critical-label">Critique</span>:<span className="normal-label">Disponible</span>}</div>})}</div>}
 
 /** Nombre total de poches disponibles. */
 export const totalStock = (items: Stock[]) => items.reduce((sum,item)=>sum+item.disponibles,0)
