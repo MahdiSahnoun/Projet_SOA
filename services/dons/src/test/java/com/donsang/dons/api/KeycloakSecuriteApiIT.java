@@ -233,7 +233,8 @@ class KeycloakSecuriteApiIT {
                 .andExpect(jsonPath("$.id").value(idLocal.intValue()))
                 .andExpect(jsonPath("$.email").value(donneur.getEmail()))
                 .andExpect(jsonPath("$.nom").value(donneur.getNom()))
-                .andExpect(jsonPath("$.groupeSanguin").value("O_NEGATIF"));
+                .andExpect(jsonPath("$.groupeSanguin").value("O_NEGATIF"))
+                .andExpect(jsonPath("$.accepteAlertesDon").value(donneur.isAccepteAlertesDon()));
     }
 
     @Test

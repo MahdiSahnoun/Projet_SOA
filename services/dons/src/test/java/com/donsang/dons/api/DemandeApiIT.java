@@ -161,6 +161,13 @@ class DemandeApiIT {
 
         org.junit.jupiter.api.Assertions.assertFalse(
                 donneurs.findById(donneurTest.getId()).orElseThrow().isAccepteAlertesDon());
+
+        // Le profil renvoie la préférence enregistrée (affichée par le front)
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .get("/api/v1/donneurs/{id}", donneurTest.getId())
+                        .header(AUTHORIZATION, jetonDonneur))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accepteAlertesDon").value(false));
     }
 
     @Test
