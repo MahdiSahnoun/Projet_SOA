@@ -1,9 +1,10 @@
-/.env
+# Variables d'environnement locales (secrets) : seul .env.example est versionné
+.env
+.env.*
+!.env.example
 node_modules/
 dist/
 *.tsbuildinfo
-.env.local
-.env.*.local
 
 # Fichiers générés par les éditeurs (Eclipse / extension Java de VS Code, Trae)
 .settings/
