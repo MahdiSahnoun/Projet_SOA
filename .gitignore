@@ -4,3 +4,10 @@ dist/
 *.tsbuildinfo
 .env.local
 .env.*.local
+
+# Fichiers générés par les éditeurs (Eclipse / extension Java de VS Code, Trae)
+.settings/
+.project
+.classpath
+.factorypath
+.trae-html-share-packages/
