@@ -33,12 +33,13 @@ import lombok.RequiredArgsConstructor;
 public class DemandeController {
 
     private final ServiceDon serviceDon;
+    private final UtilisateurConnecte utilisateurConnecte;
 
     /** 201 + Location. Le statut dit si les poches sont réservées (ACCEPTEE) ou non (EN_ATTENTE). */
     @PostMapping
     public ResponseEntity<DemandeReponse> creer(@Valid @RequestBody CreerDemandeRequest requete,
                                                 Authentication auth, UriComponentsBuilder uri) {
-        DemandeReponse demande = serviceDon.traiterDemande(UtilisateurConnecte.id(auth), requete);
+        DemandeReponse demande = serviceDon.traiterDemande(utilisateurConnecte.id(auth), requete);
         URI location = uri.path("/api/v1/demandes/{id}").buildAndExpand(demande.id()).toUri();
         return ResponseEntity.created(location).body(demande);
     }
@@ -47,17 +48,17 @@ public class DemandeController {
     @GetMapping
     public Page<DemandeReponse> mesDemandes(Authentication auth,
             @PageableDefault(size = 20, sort = "dateDemande", direction = Sort.Direction.DESC) Pageable pageable) {
-        return serviceDon.mesDemandes(UtilisateurConnecte.id(auth), pageable);
+        return serviceDon.mesDemandes(utilisateurConnecte.id(auth), pageable);
     }
 
     @GetMapping("/{id}")
     public DemandeReponse suivre(@PathVariable Long id, Authentication auth) {
-        return serviceDon.maDemande(id, UtilisateurConnecte.id(auth));
+        return serviceDon.maDemande(id, utilisateurConnecte.id(auth));
     }
 
     /** 200 si annulée ; 404 si absente ; 409 si déjà annulée. */
     @PatchMapping("/{id}/annulation")
     public DemandeReponse annuler(@PathVariable Long id, Authentication auth) {
-        return serviceDon.annulerDemande(id, UtilisateurConnecte.id(auth));
+        return serviceDon.annulerDemande(id, utilisateurConnecte.id(auth));
     }
 }

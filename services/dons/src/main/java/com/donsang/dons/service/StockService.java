@@ -28,14 +28,27 @@ public class StockService {
         return new StockReponse(groupe, codeBanque, inventaire.stock(groupe, codeBanque));
     }
 
+    /**
+     * Code Inventaire de la banque rattachée à un compte local (identifiant
+     * primaire déjà résolu depuis le jeton par {@code UtilisateurConnecte}).
+     * Réutilise la même résolution que {@code POST /api/v1/poches}.
+     */
+    public String codeBanqueDe(Long banqueId) {
+        return banque(banqueId).getCodeBanque();
+    }
+
     public PocheReponse enregistrerPoche(Long banqueId, EnregistrerPocheRequest requete) {
-        BanqueDeSang banque = banques.findById(banqueId)
-                .orElseThrow(() -> new RessourceIntrouvableException("Banque " + banqueId + " introuvable"));
+        BanqueDeSang banque = banque(banqueId);
         if (!requete.datePeremption().isAfter(requete.dateCollecte())) {
             throw new RequeteInvalideException("La date de péremption doit être postérieure à la date de collecte");
         }
         String pocheId = inventaire.ajouterPoche(banque.getCodeBanque(), requete.groupeSanguin(),
                 requete.volumeMl(), requete.dateCollecte(), requete.datePeremption());
         return new PocheReponse(pocheId, banque.getCodeBanque());
+    }
+
+    private BanqueDeSang banque(Long banqueId) {
+        return banques.findById(banqueId)
+                .orElseThrow(() -> new RessourceIntrouvableException("Banque " + banqueId + " introuvable"));
     }
 }

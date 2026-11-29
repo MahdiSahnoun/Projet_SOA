@@ -94,3 +94,34 @@ resilience4j:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+
+# Keycloak Resource Server (actif uniquement avec le profil Spring 'keycloak').
+# Ces propriétés sont lues par KeycloakSecurityConfig via @Value et ignorées par
+# SecurityConfig (profil !keycloak) — aucun risque de régression.
+#
+# issuer-uri  : valeur exacte du claim « iss » inscrite par Keycloak dans chaque token.
+#               KC_HOSTNAME=localhost impose http://localhost:8090/realms/hema dans le claim,
+#               que le token soit émis depuis l'hôte ou depuis le réseau Docker interne.
+#               Cette valeur est identique dans les deux contextes.
+#
+# jwk-set-uri : URL pour télécharger les clés publiques RS256 (NimbusJwtDecoder).
+#               Valeur par défaut : localhost:8090 — fonctionne en développement local
+#               hors Docker (Keycloak sur l'hôte Windows) et couvre le cas où
+#               KEYCLOAK_JWK_SET_URI n'est pas défini.
+#               En Docker : KEYCLOAK_JWK_SET_URI=http://keycloak:8090/... doit être
+#               fourni car localhost:8090 est le loopback du conteneur dons (pas Keycloak).
+#               Le nom DNS Docker « keycloak » est résolu par le réseau microservices-net
+#               (HTTP 200 confirmé en Phase A).
+keycloak:
+  issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8090/realms/hema}
+  jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8090/realms/hema/protocol/openid-connect/certs}
+  # Client Admin Keycloak (API Admin + grant client_credentials) — utilisé par
+  # KeycloakAdminClient pour synchroniser les comptes (Phase C). Les valeurs viennent
+  # exclusivement de variables d'environnement : aucun secret n'est écrit dans ce fichier.
+  # En Docker : KEYCLOAK_ADMIN_BASE_URL=http://keycloak:8090 (réseau interne) ;
+  # hors Docker : la valeur par défaut localhost:8090 convient.
+  admin:
+    base-url: ${KEYCLOAK_ADMIN_BASE_URL:http://localhost:8090}
+    realm: ${KEYCLOAK_REALM:hema}
+    client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:}
+    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}

@@ -1,0 +1,221 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><wsdl:definitions xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/" xmlns:sch="http://donsang.com/registre/v1" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/" xmlns:tns="http://donsang.com/registre/v1" targetNamespace="http://donsang.com/registre/v1">
+  <wsdl:types>
+    <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" targetNamespace="http://donsang.com/registre/v1">
+
+  <!-- Opération 1 : le donneur est-il connu du registre ? -->
+  <xs:element name="VerifierExistenceRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="identifiantNational" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="VerifierExistenceResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="existe" type="xs:boolean"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- Opération 2 : éligibilité. SOAP Fault si le donneur est inconnu. -->
+  <xs:element name="VerifierEligibiliteRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="identifiantNational" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="VerifierEligibiliteResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="eligible" type="xs:boolean"/>
+        <xs:element minOccurs="0" name="motif" type="xs:string"/>
+        <xs:element minOccurs="0" name="prochainDonPossible" type="xs:date"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- Opération 3 : enregistrement officiel. SOAP Fault si inconnu ou inéligible. -->
+  <xs:element name="EnregistrerDonRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="identifiantNational" type="xs:string"/>
+        <xs:element name="dateDon" type="xs:date"/>
+        <xs:element name="groupe" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="EnregistrerDonResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="numeroEnregistrement" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- Opération 4 : donneurs pouvant donner maintenant (alerte en cas de pénurie). -->
+  <xs:element name="ListerDonneursEligiblesRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="groupe" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ListerDonneursEligiblesResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element maxOccurs="unbounded" minOccurs="0" name="identifiantNational" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!--
+    SOAP Faults : Spring-WS associe chaque élément XxxFault à l'opération Xxx
+    et génère le <wsdl:fault> correspondant dans le WSDL.
+  -->
+  <xs:complexType name="ErreurRegistre">
+    <xs:sequence>
+      <xs:element name="code" type="xs:string"/>      <!-- DONNEUR_INCONNU, DONNEUR_INELIGIBLE, GROUPE_INVALIDE -->
+      <xs:element name="message" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <!-- Donneur inconnu -->
+  <xs:element name="VerifierEligibiliteFault" type="tns:ErreurRegistre"/>
+  <!-- Donneur inconnu, inéligible ou groupe sanguin invalide -->
+  <xs:element name="EnregistrerDonFault" type="tns:ErreurRegistre"/>
+  <!-- Groupe sanguin invalide -->
+  <xs:element name="ListerDonneursEligiblesFault" type="tns:ErreurRegistre"/>
+</xs:schema>
+  </wsdl:types>
+  <wsdl:message name="VerifierExistenceResponse">
+    <wsdl:part element="tns:VerifierExistenceResponse" name="VerifierExistenceResponse">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="VerifierEligibiliteRequest">
+    <wsdl:part element="tns:VerifierEligibiliteRequest" name="VerifierEligibiliteRequest">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="ListerDonneursEligiblesRequest">
+    <wsdl:part element="tns:ListerDonneursEligiblesRequest" name="ListerDonneursEligiblesRequest">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="ListerDonneursEligiblesResponse">
+    <wsdl:part element="tns:ListerDonneursEligiblesResponse" name="ListerDonneursEligiblesResponse">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="EnregistrerDonFault">
+    <wsdl:part element="tns:EnregistrerDonFault" name="EnregistrerDonFault">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="VerifierExistenceRequest">
+    <wsdl:part element="tns:VerifierExistenceRequest" name="VerifierExistenceRequest">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="EnregistrerDonRequest">
+    <wsdl:part element="tns:EnregistrerDonRequest" name="EnregistrerDonRequest">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="ListerDonneursEligiblesFault">
+    <wsdl:part element="tns:ListerDonneursEligiblesFault" name="ListerDonneursEligiblesFault">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="VerifierEligibiliteResponse">
+    <wsdl:part element="tns:VerifierEligibiliteResponse" name="VerifierEligibiliteResponse">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="EnregistrerDonResponse">
+    <wsdl:part element="tns:EnregistrerDonResponse" name="EnregistrerDonResponse">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="VerifierEligibiliteFault">
+    <wsdl:part element="tns:VerifierEligibiliteFault" name="VerifierEligibiliteFault">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:portType name="RegistrePort">
+    <wsdl:operation name="VerifierExistence">
+      <wsdl:input message="tns:VerifierExistenceRequest" name="VerifierExistenceRequest">
+    </wsdl:input>
+      <wsdl:output message="tns:VerifierExistenceResponse" name="VerifierExistenceResponse">
+    </wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="VerifierEligibilite">
+      <wsdl:input message="tns:VerifierEligibiliteRequest" name="VerifierEligibiliteRequest">
+    </wsdl:input>
+      <wsdl:output message="tns:VerifierEligibiliteResponse" name="VerifierEligibiliteResponse">
+    </wsdl:output>
+      <wsdl:fault message="tns:VerifierEligibiliteFault" name="VerifierEligibiliteFault">
+    </wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="ListerDonneursEligibles">
+      <wsdl:input message="tns:ListerDonneursEligiblesRequest" name="ListerDonneursEligiblesRequest">
+    </wsdl:input>
+      <wsdl:output message="tns:ListerDonneursEligiblesResponse" name="ListerDonneursEligiblesResponse">
+    </wsdl:output>
+      <wsdl:fault message="tns:ListerDonneursEligiblesFault" name="ListerDonneursEligiblesFault">
+    </wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="EnregistrerDon">
+      <wsdl:input message="tns:EnregistrerDonRequest" name="EnregistrerDonRequest">
+    </wsdl:input>
+      <wsdl:output message="tns:EnregistrerDonResponse" name="EnregistrerDonResponse">
+    </wsdl:output>
+      <wsdl:fault message="tns:EnregistrerDonFault" name="EnregistrerDonFault">
+    </wsdl:fault>
+    </wsdl:operation>
+  </wsdl:portType>
+  <wsdl:binding name="RegistrePortSoap11" type="tns:RegistrePort">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="VerifierExistence">
+      <soap:operation soapAction=""/>
+      <wsdl:input name="VerifierExistenceRequest">
+        <soap:body use="literal"/>
+      </wsdl:input>
+      <wsdl:output name="VerifierExistenceResponse">
+        <soap:body use="literal"/>
+      </wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="VerifierEligibilite">
+      <soap:operation soapAction=""/>
+      <wsdl:input name="VerifierEligibiliteRequest">
+        <soap:body use="literal"/>
+      </wsdl:input>
+      <wsdl:output name="VerifierEligibiliteResponse">
+        <soap:body use="literal"/>
+      </wsdl:output>
+      <wsdl:fault name="VerifierEligibiliteFault">
+        <soap:fault name="VerifierEligibiliteFault" use="literal"/>
+      </wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="ListerDonneursEligibles">
+      <soap:operation soapAction=""/>
+      <wsdl:input name="ListerDonneursEligiblesRequest">
+        <soap:body use="literal"/>
+      </wsdl:input>
+      <wsdl:output name="ListerDonneursEligiblesResponse">
+        <soap:body use="literal"/>
+      </wsdl:output>
+      <wsdl:fault name="ListerDonneursEligiblesFault">
+        <soap:fault name="ListerDonneursEligiblesFault" use="literal"/>
+      </wsdl:fault>
+    </wsdl:operation>
+    <wsdl:operation name="EnregistrerDon">
+      <soap:operation soapAction=""/>
+      <wsdl:input name="EnregistrerDonRequest">
+        <soap:body use="literal"/>
+      </wsdl:input>
+      <wsdl:output name="EnregistrerDonResponse">
+        <soap:body use="literal"/>
+      </wsdl:output>
+      <wsdl:fault name="EnregistrerDonFault">
+        <soap:fault name="EnregistrerDonFault" use="literal"/>
+      </wsdl:fault>
+    </wsdl:operation>
+  </wsdl:binding>
+  <wsdl:service name="RegistrePortService">
+    <wsdl:port binding="tns:RegistrePortSoap11" name="RegistrePortSoap11">
+      <soap:address location="http://localhost:8083/ws"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

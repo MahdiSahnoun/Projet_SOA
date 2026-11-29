@@ -1,0 +1,50 @@
+# API Gateway : point d'entrée unique du frontend.
+# Toute valeur propre à l'environnement vient d'une variable d'environnement
+# (fournie par docker-compose.yml). Aucun secret ici.
+server:
+  port: 8080
+
+spring:
+  application:
+    name: gateway
+  cloud:
+    gateway:
+      # Une seule route : tout /api/** est relayé au service Dons via Eureka.
+      # - Pas de StripPrefix : le chemin /api/v1/... est conservé tel quel.
+      # - Les paramètres de requête, méthodes HTTP, corps et statuts sont
+      #   transmis sans altération ; le header Authorization est relayé tel quel.
+      routes:
+        - id: dons
+          uri: lb://dons
+          predicates:
+            - Path=/api/**
+      # CORS : utile uniquement si le navigateur appelle la Gateway en direct
+      # (origine différente). Avec le proxy Vite (même origine) ce bloc est inactif.
+      globalcors:
+        cors-configurations:
+          '[/**]':
+            allowedOrigins:
+              - "http://localhost:5173"
+            allowedMethods: "*"
+            allowedHeaders: "*"
+            allowCredentials: true
+
+# Santé pour le healthcheck Docker
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+# Enregistrement Eureka sous le nom « gateway » (résolution de lb://dons)
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE:http://localhost:8761/eureka/}
+  instance:
+    hostname: ${EUREKA_INSTANCE_HOSTNAME:localhost}
+    prefer-ip-address: false

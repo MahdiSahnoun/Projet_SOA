@@ -24,11 +24,12 @@ import lombok.RequiredArgsConstructor;
 public class PocheController {
 
     private final StockService stockService;
+    private final UtilisateurConnecte utilisateurConnecte;
 
     /** Une banque enregistre une poche collectée ; elle est ajoutée à son stock dans Inventaire. */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public PocheReponse enregistrer(@Valid @RequestBody EnregistrerPocheRequest requete, Authentication auth) {
-        return stockService.enregistrerPoche(UtilisateurConnecte.id(auth), requete);
+        return stockService.enregistrerPoche(utilisateurConnecte.id(auth), requete);
     }
 }

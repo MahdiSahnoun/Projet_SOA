@@ -11,4 +11,7 @@ public interface UtilisateurRepository extends JpaRepository<Utilisateur, Long> 
     Optional<Utilisateur> findByEmail(String email);
 
     boolean existsByEmail(String email);
+
+    /** Recherche par identifiant Keycloak (claim « sub » du token). */
+    Optional<Utilisateur> findByKeycloakId(String keycloakId);
 }

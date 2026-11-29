@@ -31,6 +31,7 @@ import lombok.RequiredArgsConstructor;
 public class DonController {
 
     private final ServiceDon serviceDon;
+    private final UtilisateurConnecte utilisateurConnecte;
 
     /**
      * 201 Created : don accepté ou refusé (décision prise).
@@ -39,7 +40,7 @@ public class DonController {
     @PostMapping
     public ResponseEntity<DonReponse> proposer(@Valid @RequestBody ProposerDonRequest requete,
                                                Authentication auth, UriComponentsBuilder uri) {
-        DonReponse don = serviceDon.traiterDon(UtilisateurConnecte.id(auth), requete);
+        DonReponse don = serviceDon.traiterDon(utilisateurConnecte.id(auth), requete);
         URI location = uri.path("/api/v1/dons/{id}").buildAndExpand(don.id()).toUri();
         HttpStatus statut = don.statut() == StatutServiceDon.EN_ATTENTE ? HttpStatus.ACCEPTED : HttpStatus.CREATED;
         return ResponseEntity.status(statut).location(location).body(don);
@@ -47,11 +48,11 @@ public class DonController {
 
     @GetMapping
     public List<DonReponse> mesDons(Authentication auth) {
-        return serviceDon.mesDons(UtilisateurConnecte.id(auth));
+        return serviceDon.mesDons(utilisateurConnecte.id(auth));
     }
 
     @GetMapping("/{id}")
     public DonReponse monDon(@PathVariable Long id, Authentication auth) {
-        return serviceDon.monDon(id, UtilisateurConnecte.id(auth));
+        return serviceDon.monDon(id, utilisateurConnecte.id(auth));
     }
 }

@@ -3,6 +3,7 @@ package com.donsang.dons.erreur;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -46,6 +47,36 @@ public class GestionErreurs extends ResponseEntityExceptionHandler {
         return probleme(HttpStatus.UNAUTHORIZED, "Authentification refusée", e.getMessage());
     }
 
+    /**
+     * 403 : le token Keycloak est valide mais aucun compte métier local
+     * n'est rapproché via {@code keycloak_id} (migration incomplète ou
+     * utilisateur jamais inscrit côté PostgreSQL).
+     */
+    @ExceptionHandler(CompteKeycloakInconnuException.class)
+    public ProblemDetail compteKeycloakInconnu(CompteKeycloakInconnuException e) {
+        return probleme(HttpStatus.FORBIDDEN, "Compte local introuvable", e.getMessage());
+    }
+
+    /**
+     * 401 : le jeton est structurellement valide (signature et expiration) mais
+     * ne porte aucune identité (claim {@code sub} absent, null ou vide). Sans
+     * identité, aucune résolution locale n'est possible : la requête est rejetée
+     * avant toute recherche PostgreSQL.
+     */
+    @ExceptionHandler(IdentiteKeycloakAbsenteException.class)
+    public ProblemDetail identiteKeycloakAbsente(IdentiteKeycloakAbsenteException e) {
+        return probleme(HttpStatus.UNAUTHORIZED, "Identité absente", e.getMessage());
+    }
+
+    /**
+     * 403 : une banque demande explicitement le stock d'une autre banque.
+     * L'identité est valide mais la ressource n'est pas de son ressort.
+     */
+    @ExceptionHandler(AccesBanqueRefuseException.class)
+    public ProblemDetail accesBanqueRefuse(AccesBanqueRefuseException e) {
+        return probleme(HttpStatus.FORBIDDEN, "Accès refusé", e.getMessage());
+    }
+
     @ExceptionHandler(RessourceIntrouvableException.class)
     public ProblemDetail introuvable(RessourceIntrouvableException e) {
         return probleme(HttpStatus.NOT_FOUND, "Ressource introuvable", e.getMessage());
@@ -54,6 +85,17 @@ public class GestionErreurs extends ResponseEntityExceptionHandler {
     @ExceptionHandler({ ConflitException.class, StockInsuffisantException.class })
     public ProblemDetail conflit(RuntimeException e) {
         return probleme(HttpStatus.CONFLICT, "Conflit", e.getMessage());
+    }
+
+    /**
+     * 409 : violation d'une contrainte d'unicité PostgreSQL (email, identifiant national
+     * ou {@code keycloak_id}). Cas de course entre la vérification d'existence et
+     * l'insertion : la requête est valide mais contredit l'état de la base.
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ProblemDetail donneeEnConflit(DataIntegrityViolationException e) {
+        return probleme(HttpStatus.CONFLICT, "Conflit",
+                "Un compte existe déjà avec cet email ou cet identifiant");
     }
 
     @ExceptionHandler(ServiceIndisponibleException.class)

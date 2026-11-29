@@ -23,6 +23,7 @@
     <module>contrats/registre-soap</module>
     <module>config-server</module>
     <module>discovery</module>
+    <module>gateway</module>
     <module>dons</module>
     <module>inventaire-service</module>
     <module>registre-service</module>

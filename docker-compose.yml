@@ -97,6 +97,32 @@ services:
     networks:
       - microservices-net
 
+  keycloak:
+    image: quay.io/keycloak/keycloak:25.0.6
+    container_name: keycloak
+    command: start-dev --import-realm
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:?Definir KEYCLOAK_ADMIN dans le fichier .env}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Definir KEYCLOAK_ADMIN_PASSWORD dans le fichier .env}
+      KC_HTTP_PORT: 8090
+      KC_HOSTNAME: localhost
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+    ports:
+      - "8090:8090"
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+      - ./keycloak/realm-hema.json:/opt/keycloak/data/import/realm-hema.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e \"GET /health/ready HTTP/1.1\\r\\nhost: localhost\\r\\nConnection: close\\r\\n\\r\" >&3 && grep -m 1 \"200 OK\" <&3'"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 90s
+    networks:
+      - microservices-net
+    restart: unless-stopped
+
   discovery:
     build:
       context: .
@@ -201,10 +227,17 @@ services:
       DB_URL: jdbc:postgresql://dons_db:5432/dons_db
       DB_USER: ${DB_USER:-dons_user}
       DB_PASSWORD: ${DB_PASSWORD:-dons_password}
+      SPRING_PROFILES_ACTIVE: keycloak
       SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
       EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://discovery:8761/eureka/
       EUREKA_INSTANCE_HOSTNAME: dons
       JWT_SECRET: ${JWT_SECRET:-change-me-in-local-development-change-me}
+      KEYCLOAK_ISSUER_URI: http://localhost:8090/realms/hema
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8090/realms/hema/protocol/openid-connect/certs
+      KEYCLOAK_ADMIN_CLIENT_ID: ${KEYCLOAK_ADMIN_CLIENT_ID}
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET}
+      KEYCLOAK_ADMIN_BASE_URL: ${KEYCLOAK_ADMIN_BASE_URL}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM}
       COMPTES_TEST_MDP: ${COMPTES_TEST_MDP:-Demo2026!}
       INVENTAIRE_GRPC_ADDRESS: static://inventaire-service:9090
       REGISTRE_URL: http://registre-service:8083/ws
@@ -231,12 +264,39 @@ services:
       - microservices-net
     restart: unless-stopped
 
+  gateway:
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
+    ports:
+      # Port interne 8080 → hôte 8082 (8080 hôte occupé par Oracle TNSLSNR).
+      - "8082:8080"
+    environment:
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://discovery:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: gateway
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    depends_on:
+      discovery:
+        condition: service_healthy
+      dons:
+        condition: service_started
+    networks:
+      - microservices-net
+    restart: unless-stopped
+
   inventaire-service:
     build:
       context: .
       dockerfile: services/inventaire-service/Dockerfile
     ports:
-      - "8080:8080"
+      # Port hôte 8080 occupé par Oracle TNSLSNR en local : REST remappé sur 8095.
+      # Le port interne reste 8080 (actuator/health, Eureka non-secure-port) ; gRPC 9090 inchangé.
+      - "8095:8080"
       - "9090:9090"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://inventaire_db:5432/inventaire_db
@@ -358,3 +418,4 @@ volumes:
   inventaire_postgres:
   registre_postgres:
   notification_postgres:
+  keycloak_data:

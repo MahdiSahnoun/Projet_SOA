@@ -2,7 +2,7 @@ export type Role = 'DONNEUR' | 'HOPITAL' | 'BANQUE'
 export type BloodType = 'A_POSITIF' | 'A_NEGATIF' | 'B_POSITIF' | 'B_NEGATIF' | 'AB_POSITIF' | 'AB_NEGATIF' | 'O_POSITIF' | 'O_NEGATIF'
 export type Status = 'EN_ATTENTE' | 'ACCEPTEE' | 'REFUSEE' | 'ANNULEE'
 export type Urgency = 'NORMALE' | 'URGENTE' | 'VITALE'
-export interface Session { token: string; expiresAt: number; id: string; role: Role }
+export interface SessionOidc { role: Role; nom?: string; email?: string }
 export interface Don { id: number | string; groupeSanguin: BloodType; codeBanque?: string; dateDon?: string; statut: Status; motif?: string; numeroEnregistrement?: string }
 export interface Demande { id: number | string; groupeSanguin: BloodType; quantite: number; urgence: Urgency; statut: Status; dateDemande?: string; allocations?: { codeBanque: string; quantite: number }[] }
 export interface Stock { groupeSanguin: BloodType; codeBanque?: string; quantiteDisponible?: number; nombrePoches?: number }

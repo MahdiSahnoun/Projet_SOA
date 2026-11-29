@@ -1,7 +1,7 @@
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet } from 'react-router-dom'
 import { Activity, Bell, ChevronDown, CircleHelp, Droplet, LayoutDashboard, LogOut, Menu, Package, Plus, UserRound, X, HeartPulse, ClipboardList } from 'lucide-react'
 import { useState } from 'react'
-import { readSession } from '../services/api'
+import { deconnexion, sessionCourante } from '../services/oidc'
 import type { Role } from '../types'
 
 const links = {
@@ -11,8 +11,9 @@ const links = {
 }
 const roleNames = { DONNEUR:'Espace donneur', HOPITAL:'Espace hospitalier', BANQUE:'Espace banque de sang' }
 export function AppShell() {
-  const session = readSession(); const role: Role = session?.role || 'DONNEUR'; const [mobileOpen,setMobileOpen] = useState(false); const navigate = useNavigate()
-  const logout = () => { localStorage.removeItem('hema-session'); navigate('/login') }
+  const session = sessionCourante(); const role: Role = session?.role || 'DONNEUR'; const [mobileOpen,setMobileOpen] = useState(false)
+  // Déconnexion gérée par Keycloak (end-session) : la session frontend est purgée avant la redirection.
+  const logout = () => { void deconnexion() }
   return <div className="app-shell">
     {mobileOpen && <button className="mobile-scrim" aria-label="Fermer le menu" onClick={() => setMobileOpen(false)} />}
     <aside className={`sidebar ${mobileOpen ? 'sidebar-open' : ''}`}>

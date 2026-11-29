@@ -1,0 +1,109 @@
+{
+  "realm": "hema",
+  "displayName": "Héma — Plateforme de dons de sang",
+  "enabled": true,
+
+  "roles": {
+    "realm": [
+      {
+        "name": "DONNEUR",
+        "description": "Donneur de sang inscrit sur la plateforme Héma"
+      },
+      {
+        "name": "HOPITAL",
+        "description": "Établissement hospitalier demandeur de poches"
+      },
+      {
+        "name": "BANQUE",
+        "description": "Banque de sang gérant l'inventaire des poches"
+      }
+    ]
+  },
+
+  "clients": [
+    {
+      "clientId": "hema-frontend",
+      "name": "Héma Frontend",
+      "description": "Client public OIDC du frontend React (Authorization Code + PKCE)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "bearerOnly": false,
+      "consentRequired": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": true,
+      "redirectUris": [
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*"
+      },
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ]
+    }
+  ],
+
+  "users": [
+    {
+      "username": "donneur@test.tn",
+      "email": "donneur@test.tn",
+      "emailVerified": false,
+      "enabled": true,
+      "firstName": "Donneur",
+      "lastName": "Démo",
+      "requiredActions": ["UPDATE_PASSWORD"],
+      "realmRoles": ["DONNEUR"],
+      "credentials": []
+    },
+    {
+      "username": "hopital@test.tn",
+      "email": "hopital@test.tn",
+      "emailVerified": false,
+      "enabled": true,
+      "firstName": "Hôpital",
+      "lastName": "Démo",
+      "requiredActions": ["UPDATE_PASSWORD"],
+      "realmRoles": ["HOPITAL"],
+      "credentials": []
+    },
+    {
+      "username": "banque-a@test.tn",
+      "email": "banque-a@test.tn",
+      "emailVerified": false,
+      "enabled": true,
+      "firstName": "Banque A",
+      "lastName": "Démo",
+      "requiredActions": ["UPDATE_PASSWORD"],
+      "realmRoles": ["BANQUE"]
+    },
+    {
+      "username": "banque-b@test.tn",
+      "email": "banque-b@test.tn",
+      "emailVerified": false,
+      "enabled": true,
+      "firstName": "Banque B",
+      "lastName": "Démo",
+      "requiredActions": ["UPDATE_PASSWORD"],
+      "realmRoles": ["BANQUE"]
+    }
+  ]
+}

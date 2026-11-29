@@ -32,6 +32,7 @@ import lombok.RequiredArgsConstructor;
 public class DonneurController {
 
     private final DonneurService donneurService;
+    private final UtilisateurConnecte utilisateurConnecte;
 
     /** Inscription publique : 201 + Location ; 409 si email ou identifiant déjà utilisé. */
     @PostMapping
@@ -45,7 +46,17 @@ public class DonneurController {
     /** Un donneur ne lit que son propre profil. */
     @GetMapping("/{id}")
     public DonneurReponse profil(@PathVariable Long id, Authentication auth) {
-        return donneurService.profil(id, UtilisateurConnecte.id(auth));
+        return donneurService.profil(id, utilisateurConnecte.id(auth));
+    }
+
+    /**
+     * Profil du donneur connecté : l'identité est portée par l'authentification,
+     * aucun identifiant local n'est fourni par le client. Sous Keycloak, le
+     * {@code sub} (UUID) est résolu vers l'ID PostgreSQL par {@code UtilisateurConnecte}.
+     */
+    @GetMapping("/me")
+    public DonneurReponse profilConnecte(Authentication auth) {
+        return donneurService.profilConnecte(utilisateurConnecte.id(auth));
     }
 
     @PatchMapping("/{id}/alertes-email")
@@ -53,6 +64,6 @@ public class DonneurController {
     public void modifierPreferenceAlertes(@PathVariable Long id,
                                           @Valid @RequestBody PreferenceAlertesDonRequest requete,
                                           Authentication auth) {
-        donneurService.modifierPreferenceAlertes(id, UtilisateurConnecte.id(auth), requete.accepter());
+        donneurService.modifierPreferenceAlertes(id, utilisateurConnecte.id(auth), requete.accepter());
     }
 }

@@ -37,12 +37,20 @@ public class EmailNotificationPublisher {
     }
 
     private void publier(EmailNotificationEvent event) {
-        kafkaTemplate.send(topic, event.eventId(), event)
-                .whenComplete((resultat, erreur) -> {
-                    if (erreur != null) {
-                        LOGGER.error("Échec de publication de l'événement email {} ({})",
-                                event.eventId(), event.type(), erreur);
-                    }
-                });
+        try {
+            kafkaTemplate.send(topic, event.eventId(), event)
+                    .whenComplete((resultat, erreur) -> {
+                        if (erreur != null) {
+                            LOGGER.error("Échec de publication de l'événement email {} ({})",
+                                    event.eventId(), event.type(), erreur);
+                        }
+                    });
+        } catch (RuntimeException e) {
+            // Notification « best-effort » : un producteur Kafka injoignable échoue de façon
+            // synchrone (ex. bootstrap.servers non résolvable). Cet échec ne doit jamais faire
+            // échouer la requête métier déjà committée : l'événement est journalisé puis perdu.
+            LOGGER.error("Impossible de publier l'événement email {} ({})",
+                    event.eventId(), event.type(), e);
+        }
     }
 }

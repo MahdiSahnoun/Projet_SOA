@@ -35,6 +35,15 @@ public abstract class Utilisateur {
 
     private String telephone;
 
+    /**
+     * Identifiant de l'utilisateur dans Keycloak (UUID du claim « sub »).
+     * Nullable pendant la migration : rempli à l'inscription (Phase C) et par
+     * rapprochement email pour les comptes de démonstration. Un même UUID ne
+     * peut pointer vers deux comptes locaux (contrainte unique).
+     */
+    @Column(name = "keycloak_id", unique = true)
+    private String keycloakId;
+
     /** Rôle placé dans le jeton JWT. */
     public abstract Role getRole();
 }
