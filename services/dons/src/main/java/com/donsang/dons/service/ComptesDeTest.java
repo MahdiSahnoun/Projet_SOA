@@ -28,6 +28,16 @@ public class ComptesDeTest implements CommandLineRunner {
 
     private static final Logger LOG = LoggerFactory.getLogger(ComptesDeTest.class);
 
+    /**
+     * Identifiants Keycloak fixes des comptes de démo, définis dans keycloak/realm-hema.json.
+     * Avec le profil keycloak, Dons retrouve le compte local par le claim « sub » du jeton
+     * (UtilisateurConnecte → findByKeycloakId) : ces valeurs doivent rester identiques au realm.
+     */
+    static final String KEYCLOAK_ID_DONNEUR = "0b1e6f3a-0000-4000-8000-000000000001";
+    static final String KEYCLOAK_ID_HOPITAL = "0b1e6f3a-0000-4000-8000-000000000002";
+    static final String KEYCLOAK_ID_BANQUE_A = "0b1e6f3a-0000-4000-8000-000000000003";
+    static final String KEYCLOAK_ID_BANQUE_B = "0b1e6f3a-0000-4000-8000-000000000004";
+
     private final UtilisateurRepository utilisateurs;
     private final PasswordEncoder passwordEncoder;
     private final String motDePasse;
@@ -45,7 +55,7 @@ public class ComptesDeTest implements CommandLineRunner {
             LOG.info("COMPTES_TEST_MDP vide : aucun compte de démonstration créé");
             return;
         }
-        creerSiAbsent("donneur@test.tn", () -> {
+        creerSiAbsent("donneur@test.tn", KEYCLOAK_ID_DONNEUR, () -> {
             Donneur d = new Donneur();
             d.setNom("Donneur Démo");
             d.setIdentifiantNational("TN-00000001");   // doit exister dans le registre simulé
@@ -54,15 +64,15 @@ public class ComptesDeTest implements CommandLineRunner {
             d.setGroupeSanguin(GroupeSanguin.O_NEGATIF);
             return d;
         });
-        creerSiAbsent("hopital@test.tn", () -> {
+        creerSiAbsent("hopital@test.tn", KEYCLOAK_ID_HOPITAL, () -> {
             Hopital h = new Hopital();
             h.setNom("Hôpital Démo");
             h.setNomEtablissement("CHU de démonstration");
             h.setAdresse("Tunis");
             return h;
         });
-        creerSiAbsent("banque-a@test.tn", () -> banque("Banque A", "BANQUE-A"));
-        creerSiAbsent("banque-b@test.tn", () -> banque("Banque B", "BANQUE-B"));
+        creerSiAbsent("banque-a@test.tn", KEYCLOAK_ID_BANQUE_A, () -> banque("Banque A", "BANQUE-A"));
+        creerSiAbsent("banque-b@test.tn", KEYCLOAK_ID_BANQUE_B, () -> banque("Banque B", "BANQUE-B"));
     }
 
     private BanqueDeSang banque(String nom, String code) {
@@ -73,13 +83,25 @@ public class ComptesDeTest implements CommandLineRunner {
         return b;
     }
 
-    private void creerSiAbsent(String email, Supplier<Utilisateur> fabrique) {
-        if (utilisateurs.existsByEmail(email)) {
+    /**
+     * Crée le compte s'il n'existe pas. S'il existe déjà sans keycloak_id (base créée avant
+     * la liaison avec Keycloak), le relie à son identifiant fixe sans créer de doublon.
+     */
+    private void creerSiAbsent(String email, String keycloakId, Supplier<Utilisateur> fabrique) {
+        var existant = utilisateurs.findByEmail(email);
+        if (existant.isPresent()) {
+            Utilisateur u = existant.get();
+            if (u.getKeycloakId() == null || u.getKeycloakId().isBlank()) {
+                u.setKeycloakId(keycloakId);
+                utilisateurs.save(u);
+                LOG.info("Compte de démonstration relié à Keycloak : {} ({})", email, keycloakId);
+            }
             return;
         }
         Utilisateur u = fabrique.get();
         u.setEmail(email);
         u.setMotDePasse(passwordEncoder.encode(motDePasse));
+        u.setKeycloakId(keycloakId);
         utilisateurs.save(u);
         LOG.info("Compte de démonstration créé : {} ({})", email, u.getRole());
     }
