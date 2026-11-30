@@ -77,6 +77,27 @@ class ComptesDeTestTest {
     }
 
     @Test
+    void compteExistantAvecAncienKeycloakId_estReliéAuNouvelIdentifiant() {
+        Donneur ancien = new Donneur();
+        ancien.setNom("Donneur Démo");
+        ancien.setEmail("donneur@test.tn");
+        ancien.setMotDePasse("hash-existant");
+        ancien.setIdentifiantNational("TN-00000001");
+        ancien.setDateNaissance(LocalDate.of(1995, 3, 10));
+        ancien.setPoids(72f);
+        ancien.setGroupeSanguin(GroupeSanguin.O_NEGATIF);
+        ancien.setKeycloakId("e1304d93-5f0e-426c-bb53-e3c7c15fa30a");   // ancien realm importé
+        Long id = utilisateurs.save(ancien).getId();
+
+        comptes().run();
+
+        assertThat(utilisateurs.count()).isEqualTo(4);
+        Utilisateur relie = utilisateurs.findByEmail("donneur@test.tn").orElseThrow();
+        assertThat(relie.getId()).isEqualTo(id);
+        assertThat(relie.getKeycloakId()).isEqualTo(ComptesDeTest.KEYCLOAK_ID_DONNEUR);
+    }
+
+    @Test
     void secondDemarrage_neCreeNiNeModifieRien() {
         comptes().run();
         comptes().run();

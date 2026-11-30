@@ -37,12 +37,20 @@ public class EmailNotificationPublisher {
     }
 
     private void publier(EmailNotificationEvent event) {
-        kafkaTemplate.send(topic, event.eventId(), event)
-                .whenComplete((resultat, erreur) -> {
-                    if (erreur != null) {
-                        LOGGER.error("Échec de publication de l'événement email {} ({})",
-                                event.eventId(), event.type(), erreur);
-                    }
-                });
+        try {
+            kafkaTemplate.send(topic, event.eventId(), event)
+                    .whenComplete((resultat, erreur) -> {
+                        if (erreur != null) {
+                            LOGGER.error("Échec de publication de l'événement email {} ({})",
+                                    event.eventId(), event.type(), erreur);
+                        }
+                    });
+        } catch (RuntimeException e) {
+            // Notification « best-effort » (même règle que Dons) : appelée dans afterCommit,
+            // pendant un appel gRPC. Un Kafka injoignable ne doit jamais faire échouer
+            // la réservation déjà committée.
+            LOGGER.error("Impossible de publier l'événement email {} ({})",
+                    event.eventId(), event.type(), e);
+        }
     }
 }

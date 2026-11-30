@@ -84,14 +84,15 @@ public class ComptesDeTest implements CommandLineRunner {
     }
 
     /**
-     * Crée le compte s'il n'existe pas. S'il existe déjà sans keycloak_id (base créée avant
-     * la liaison avec Keycloak), le relie à son identifiant fixe sans créer de doublon.
+     * Crée le compte s'il n'existe pas. S'il existe déjà sans keycloak_id, ou avec un ancien
+     * keycloak_id (base créée avant que le realm fixe les identifiants des comptes de démo),
+     * le relie à son identifiant fixe sans créer de doublon.
      */
     private void creerSiAbsent(String email, String keycloakId, Supplier<Utilisateur> fabrique) {
         var existant = utilisateurs.findByEmail(email);
         if (existant.isPresent()) {
             Utilisateur u = existant.get();
-            if (u.getKeycloakId() == null || u.getKeycloakId().isBlank()) {
+            if (!keycloakId.equals(u.getKeycloakId())) {
                 u.setKeycloakId(keycloakId);
                 utilisateurs.save(u);
                 LOG.info("Compte de démonstration relié à Keycloak : {} ({})", email, keycloakId);

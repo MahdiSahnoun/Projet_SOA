@@ -20,6 +20,9 @@ spring:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        # Kafka injoignable : échec rapide (2 s) au lieu de 60 s par défaut
+        max.block.ms: ${KAFKA_MAX_BLOCK_MS:2000}
   # data.sql (banques et poches de démo) chargé même sans Config Server ;
   # rejouable sans risque : chaque INSERT se termine par ON CONFLICT DO NOTHING
   sql:
