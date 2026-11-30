@@ -1,0 +1,192 @@
+{
+  "realm": "hema",
+  "displayName": "Héma — Plateforme de dons de sang",
+  "enabled": true,
+
+  "roles": {
+    "realm": [
+      {
+        "name": "DONNEUR",
+        "description": "Donneur de sang inscrit sur la plateforme Héma"
+      },
+      {
+        "name": "HOPITAL",
+        "description": "Établissement hospitalier demandeur de poches"
+      },
+      {
+        "name": "BANQUE",
+        "description": "Banque de sang gérant l'inventaire des poches"
+      }
+    ]
+  },
+
+  "clients": [
+    {
+      "clientId": "hema-frontend",
+      "name": "Héma Frontend",
+      "description": "Client public OIDC du frontend React (Authorization Code + PKCE)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "bearerOnly": false,
+      "consentRequired": false,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": true,
+      "redirectUris": [
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*"
+      },
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ],
+      "optionalClientScopes": [
+        "address",
+        "phone",
+        "offline_access",
+        "microprofile-jwt"
+      ]
+    },
+    {
+      "clientId": "hema-backend",
+      "name": "Héma Backend (API Admin)",
+      "description": "Client confidentiel du service Dons : grant client_credentials pour l'API Admin (création des comptes à l'inscription). Secret de DÉMO, usage local uniquement.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "bearerOnly": false,
+      "consentRequired": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "hema-backend-demo-secret",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ]
+    },
+    {
+      "clientId": "hema-dev",
+      "name": "Héma Dev (tests sans front)",
+      "description": "Client public de DÉVELOPPEMENT : connexion par mot de passe (direct access grant) pour obtenir un jeton avec curl/Postman. Ne pas conserver en production.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "bearerOnly": false,
+      "consentRequired": false,
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": true,
+      "serviceAccountsEnabled": false,
+      "defaultClientScopes": [
+        "web-origins",
+        "acr",
+        "profile",
+        "roles",
+        "basic",
+        "email"
+      ]
+    }
+  ],
+
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "subComponents": {},
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\":[{\"name\":\"username\",\"displayName\":\"${username}\",\"validations\":{\"length\":{\"min\":3,\"max\":255},\"username-prohibited-characters\":{},\"up-username-not-idn-homograph\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"email\",\"displayName\":\"${email}\",\"validations\":{\"email\":{},\"length\":{\"max\":255}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"firstName\",\"displayName\":\"${firstName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false},{\"name\":\"lastName\",\"displayName\":\"${lastName}\",\"validations\":{\"length\":{\"max\":255},\"person-name-prohibited-characters\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]},\"multivalued\":false}],\"groups\":[{\"name\":\"user-metadata\",\"displayHeader\":\"User metadata\",\"displayDescription\":\"Attributes, which refer to user metadata\"}]}"
+          ]
+        }
+      }
+    ]
+  },
+
+  "users": [
+    {
+      "id": "0b1e6f3a-0000-4000-8000-000000000001",
+      "username": "donneur@test.tn",
+      "email": "donneur@test.tn",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Donneur",
+      "lastName": "Démo",
+      "realmRoles": ["DONNEUR"],
+      "credentials": [
+        { "type": "password", "value": "Demo2026!", "temporary": false }
+      ]
+    },
+    {
+      "id": "0b1e6f3a-0000-4000-8000-000000000002",
+      "username": "hopital@test.tn",
+      "email": "hopital@test.tn",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Hôpital",
+      "lastName": "Démo",
+      "realmRoles": ["HOPITAL"],
+      "credentials": [
+        { "type": "password", "value": "Demo2026!", "temporary": false }
+      ]
+    },
+    {
+      "id": "0b1e6f3a-0000-4000-8000-000000000003",
+      "username": "banque-a@test.tn",
+      "email": "banque-a@test.tn",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Banque A",
+      "lastName": "Démo",
+      "realmRoles": ["BANQUE"],
+      "credentials": [
+        { "type": "password", "value": "Demo2026!", "temporary": false }
+      ]
+    },
+    {
+      "id": "0b1e6f3a-0000-4000-8000-000000000004",
+      "username": "banque-b@test.tn",
+      "email": "banque-b@test.tn",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Banque B",
+      "lastName": "Démo",
+      "realmRoles": ["BANQUE"],
+      "credentials": [
+        { "type": "password", "value": "Demo2026!", "temporary": false }
+      ]
+    },
+    {
+      "username": "service-account-hema-backend",
+      "enabled": true,
+      "serviceAccountClientId": "hema-backend",
+      "clientRoles": {
+        "realm-management": [
+          "manage-users",
+          "view-users",
+          "query-users",
+          "view-realm"
+        ]
+      }
+    }
+  ]
+}

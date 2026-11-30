@@ -1,0 +1,67 @@
+import { useEffect, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Link, useLocation } from 'react-router-dom'
+import { useForm } from 'react-hook-form'
+import { zodResolver } from '@hookform/resolvers/zod'
+import { z } from 'zod'
+import { Activity, ArrowRight, Download, Droplet, Package, Plus, TrendingUp, TriangleAlert } from 'lucide-react'
+import { toast } from 'sonner'
+import { messageErreur, pocheService, stockService, type ErreurApi } from '../services/api'
+import { bloodLabels, bloodTypes, type BloodType, type NouvellePoche } from '../types'
+import { BloodTypeBadge } from '../components/Badges'
+import { BloodChart, Chargement, EmptyState, ErrorPanel, exportCsv, PageHeader, PanelTitle, StatCard, totalStock } from '../components/Commun'
+
+// Espace BANQUE : stock de SA banque (Dons impose la banque du compte connecté) et ajout de poches.
+
+/** Stock des 8 groupes de la banque connectée ; Dons renvoie son code dans chaque réponse. */
+function useStockDeMaBanque() {
+  const query = useQuery({ queryKey: ['stocks', 'ma-banque'], queryFn: () => stockService.parGroupe(), refetchOnMount: 'always' })
+  const items = query.data || []
+  return { query, items, codeBanque: items[0]?.codeBanque || null }
+}
+
+/** Seuil « à surveiller » de l'interface (moins de 5 poches), identique à l'espace hôpital. */
+const SEUIL_SURVEILLANCE = 5
+/** Seuil critique d'Inventaire (INVENTAIRE_STOCK_CRITIQUE_SEUIL = 3) : en dessous, alerte e-mail STOCK_CRITIQUE. */
+const SEUIL_CRITIQUE = 3
+const etatStock = (n: number) => n < SEUIL_CRITIQUE ? { label: 'Critique', classe: 'critical-label' }
+  : n < SEUIL_SURVEILLANCE ? { label: 'Faible', classe: 'low-label' } : { label: 'Suffisant', classe: 'normal-label' }
+/** Receveurs possibles d'une poche de chaque groupe (règle ABO/Rh appliquée par Dons). */
+const receveurs: Record<BloodType, BloodType[]> = {
+  O_NEGATIF: [...bloodTypes], O_POSITIF: ['O_POSITIF','A_POSITIF','B_POSITIF','AB_POSITIF'],
+  A_NEGATIF: ['A_NEGATIF','A_POSITIF','AB_NEGATIF','AB_POSITIF'], A_POSITIF: ['A_POSITIF','AB_POSITIF'],
+  B_NEGATIF: ['B_NEGATIF','B_POSITIF','AB_NEGATIF','AB_POSITIF'], B_POSITIF: ['B_POSITIF','AB_POSITIF'],
+  AB_NEGATIF: ['AB_NEGATIF','AB_POSITIF'], AB_POSITIF: ['AB_POSITIF'],
+}
+const lienAjout = (groupe: BloodType) => `/banque/poches/nouvelle?groupe=${groupe}`
+
+// Vue d'ensemble : synthèse (indicateurs, graphique) et uniquement les groupes qui demandent une action.
+export function BankDashboard(){const {query,items,codeBanque}=useStockDeMaBanque();const aSurveiller=items.filter(x=>x.disponibles<SEUIL_SURVEILLANCE).sort((a,b)=>a.disponibles-b.disponibles);return <><PageHeader eyebrow={codeBanque?`BANQUE DE SANG · ${codeBanque}`:'BANQUE DE SANG'} title="Vue d’ensemble" desc="L’essentiel de votre inventaire et les groupes qui demandent une action." action={<Link className="primary-button" to="/banque/poches/nouvelle"><Plus/>Ajouter une poche</Link>}/><div className="stat-grid"><StatCard label="Poches disponibles" value={query.isLoading?'…':totalStock(items)} caption={codeBanque?`Inventaire de ${codeBanque}`:'Dans votre inventaire'} icon={Package}/><StatCard label="Groupes sanguins" value={items.filter(x=>x.disponibles>0).length} caption="Avec stock disponible" icon={Droplet} tone="blue"/><StatCard label="Groupes critiques" value={items.filter(x=>x.disponibles<SEUIL_CRITIQUE).length} caption={`Moins de ${SEUIL_CRITIQUE} poches : alerte envoyée`} icon={TriangleAlert} tone="orange"/><StatCard label="Groupes faibles" value={items.filter(x=>x.disponibles>=SEUIL_CRITIQUE&&x.disponibles<SEUIL_SURVEILLANCE).length} caption={`Entre ${SEUIL_CRITIQUE} et ${SEUIL_SURVEILLANCE-1} poches`} icon={Activity} tone="green"/></div><div className="dashboard-grid"><section className="panel"><PanelTitle title="Stock par groupe sanguin" sub={codeBanque?`Inventaire de ${codeBanque}`:'Inventaire de votre banque'}/>{query.error?<ErrorPanel error={query.error} onRetry={()=>query.refetch()}/>:query.isLoading?<div className="skeleton-block"/>:<BloodChart stocks={items}/>}</section><section className="panel"><PanelTitle title="Groupes à surveiller" sub={`Moins de ${SEUIL_SURVEILLANCE} poches, du plus urgent au moins urgent`}/>{query.error?<ErrorPanel error={query.error} onRetry={()=>query.refetch()}/>:query.isLoading?<Chargement/>:aSurveiller.length?<div className="stock-list">{aSurveiller.map(x=>{const e=etatStock(x.disponibles);return <div className="watch-row" key={x.groupeSanguin}><BloodTypeBadge value={x.groupeSanguin}/><strong>{x.disponibles} poche{x.disponibles>1?'s':''}</strong><span className={e.classe}>{e.label}</span><Link className="text-button" to={lienAjout(x.groupeSanguin)}>Ajouter</Link></div>})}</div>:<EmptyState title="Aucun groupe à surveiller" body={`Tous les groupes ont au moins ${SEUIL_SURVEILLANCE} poches disponibles.`}/>}<Link className="subtle-link" to="/banque/stocks">Gérer tous les groupes <ArrowRight/></Link></section></div></>}
+
+// Gestion des stocks : tableau de travail détaillé des 8 groupes (filtre, export, ajout ciblé).
+export function BankStocks(){const {query,items,codeBanque}=useStockDeMaBanque();const[filtre,setFiltre]=useState<'tous'|'surveiller'>('tous');const lignes=bloodTypes.map(groupe=>({groupe,disponibles:items.find(x=>x.groupeSanguin===groupe)?.disponibles??0})).filter(l=>filtre==='tous'||l.disponibles<SEUIL_SURVEILLANCE);const exporter=()=>exportCsv(bloodTypes.map(groupe=>{const n=items.find(x=>x.groupeSanguin===groupe)?.disponibles??0;return {banque:codeBanque??'',groupe:bloodLabels[groupe],disponibles:n,etat:etatStock(n).label,receveurs:receveurs[groupe].map(g=>bloodLabels[g]).join(' ')}}),`stock-${codeBanque??'banque'}.csv`);return <><PageHeader eyebrow={codeBanque?`BANQUE DE SANG · ${codeBanque}`:'BANQUE DE SANG'} title="Gestion des stocks" desc="Détail par groupe sanguin : niveau, état, compatibilité et réapprovisionnement." action={<Link className="primary-button" to="/banque/poches/nouvelle"><Plus/>Ajouter une poche</Link>}/><div className="stock-stats"><div className="stat-card stock-total-card"><span>POCHE(S) DISPONIBLE(S)</span><strong>{query.isLoading?'…':totalStock(items)}</strong><small><TrendingUp/> {codeBanque||'Votre banque'} · non réservées, non périmées</small></div><div className="stat-card alert-stock-card"><span>GROUPES À SURVEILLER</span><strong>{items.filter(x=>x.disponibles<SEUIL_SURVEILLANCE).length}</strong><small><TriangleAlert/> Critique : moins de {SEUIL_CRITIQUE} · Faible : moins de {SEUIL_SURVEILLANCE}</small></div></div><section className="panel"><div className="filter-row"><select value={filtre} onChange={e=>setFiltre(e.target.value as 'tous'|'surveiller')} aria-label="Filtrer les groupes"><option value="tous">Tous les groupes</option><option value="surveiller">À surveiller uniquement</option></select><button className="secondary-button" onClick={exporter} disabled={query.isLoading||!!query.error}><Download/>Exporter</button></div>{query.error?<ErrorPanel error={query.error} onRetry={()=>query.refetch()}/>:query.isLoading?<Chargement/>:lignes.length?<div className="table-wrap"><table><thead><tr><th>Groupe</th><th>Poches disponibles</th><th>Niveau</th><th>État</th><th>Peut être transfusé à</th><th>Action</th></tr></thead><tbody>{lignes.map(l=>{const e=etatStock(l.disponibles);return <tr key={l.groupe}><td><BloodTypeBadge value={l.groupe}/></td><td><strong>{l.disponibles}</strong></td><td><div className="stock-meter table-meter"><i style={{width:`${Math.min(l.disponibles*5,100)}%`}}/></div></td><td><span className={e.classe}>{e.label}</span></td><td>{l.groupe==='O_NEGATIF'?'Tous les groupes (donneur universel)':receveurs[l.groupe].map(g=>bloodLabels[g]).join(', ')}</td><td><Link className="text-button" to={lienAjout(l.groupe)}>+ Ajouter une poche</Link></td></tr>})}</tbody></table></div>:<EmptyState title="Aucun groupe à surveiller" body={`Tous les groupes ont au moins ${SEUIL_SURVEILLANCE} poches disponibles.`}/>}</section></>}
+
+// Dates au format ISO (AAAA-MM-JJ), en UTC comme les services (conteneurs en UTC).
+const aujourdhui = () => new Date().toISOString().slice(0,10)
+const plusJours = (iso: string, jours: number) => { const d = new Date(`${iso}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + jours); return d.toISOString().slice(0,10) }
+const plusTardif = (a: string, b: string) => (a > b ? a : b)
+/** Durée de conservation d'une poche de sang total : même valeur que Dons et Inventaire (42 jours). */
+const CONSERVATION_JOURS = 42
+/** Bornes de la péremption : après la collecte et après aujourd'hui, au plus collecte + 42 jours. */
+const peremptionMin = (collecte: string) => plusTardif(plusJours(collecte, 1), plusJours(aujourdhui(), 1))
+const peremptionMax = (collecte: string) => plusJours(collecte, CONSERVATION_JOURS)
+
+const pocheSchema = z.object({
+  groupeSanguin: z.enum(bloodTypes),
+  volumeMl: z.coerce.number({error:'Indiquez un volume.'}).int('Nombre entier attendu.').min(200,'200 ml minimum.').max(600,'600 ml maximum.'),
+  dateCollecte: z.string().min(1,'Indiquez la date de collecte.').refine(v=>v<=aujourdhui(),'La collecte doit être passée ou aujourd’hui.'),
+  datePeremption: z.string().min(1,'Indiquez la date de péremption.').refine(v=>v>aujourdhui(),'La péremption doit être dans le futur.'),
+}).refine(v=>!v.dateCollecte||!v.datePeremption||v.datePeremption>v.dateCollecte,{path:['datePeremption'],message:'La péremption doit suivre la date de collecte.'})
+  .refine(v=>!v.dateCollecte||!v.datePeremption||v.datePeremption<=peremptionMax(v.dateCollecte),{path:['datePeremption'],message:`Au plus ${CONSERVATION_JOURS} jours après la collecte.`})
+  .refine(v=>!v.dateCollecte||peremptionMax(v.dateCollecte)>aujourdhui(),{path:['dateCollecte'],message:`Collecte de plus de ${CONSERVATION_JOURS} jours : la poche serait déjà périmée.`})
+
+export function BankNewBag(){const today=aujourdhui();const groupeUrl=new URLSearchParams(useLocation().search).get('groupe')??'';const groupeInitial:BloodType=(bloodTypes as readonly string[]).includes(groupeUrl)?groupeUrl as BloodType:'O_NEGATIF';const defauts={groupeSanguin:groupeInitial,volumeMl:450,dateCollecte:today,datePeremption:peremptionMax(today)};const form=useForm<z.input<typeof pocheSchema>,unknown,NouvellePoche>({resolver:zodResolver(pocheSchema),defaultValues:defauts});const collecte=form.watch('dateCollecte');
+// La péremption se compte à partir de la collecte : recalculée à chaque changement de date de collecte.
+useEffect(()=>{if(collecte)form.setValue('datePeremption',peremptionMax(collecte),{shouldValidate:form.formState.isSubmitted})},[collecte,form]);
+// Arrivée depuis « Ajouter » d'un groupe (?groupe=A_NEGATIF) : groupe présélectionné.
+useEffect(()=>{form.setValue('groupeSanguin',groupeInitial)},[groupeInitial,form]);const client=useQueryClient();const mutation=useMutation({mutationFn:pocheService.create,onSuccess:(poche,v)=>{toast.success(`Poche ${bloodLabels[v.groupeSanguin]} ajoutée au stock de ${poche.codeBanque}.`);client.invalidateQueries({queryKey:['stocks']});form.reset(defauts)},onError:(e)=>{Object.entries((e as ErreurApi).erreursChamps||{}).forEach(([champ,message])=>form.setError(champ as keyof NouvellePoche,{message}));toast.error(messageErreur(e,'Impossible d’ajouter la poche.'))}});const err=form.formState.errors;return <><PageHeader eyebrow="INVENTAIRE BANCAIRE" title="Ajouter une poche" desc="Enregistrez une nouvelle poche pour la rendre disponible au réseau."/><div className="form-layout"><form className="panel action-form" onSubmit={form.handleSubmit(v=>mutation.mutate(v))}><h3>Informations de collecte</h3><p>La poche est ajoutée au stock de la banque associée à votre compte.</p><label>Groupe sanguin<select {...form.register('groupeSanguin')}>{bloodTypes.map(type=><option value={type} key={type}>{bloodLabels[type]}</option>)}</select></label><label>Volume (ml)<input type="number" min="200" max="600" {...form.register('volumeMl')}/>{err.volumeMl&&<small>{String(err.volumeMl.message)}</small>}</label><label>Date de collecte<input type="date" min={plusJours(today,-(CONSERVATION_JOURS-1))} max={today} {...form.register('dateCollecte')}/>{err.dateCollecte&&<small>{String(err.dateCollecte.message)}</small>}</label><label>Date de péremption<input type="date" min={collecte?peremptionMin(collecte):undefined} max={collecte?peremptionMax(collecte):undefined} {...form.register('datePeremption')}/>{err.datePeremption?<small>{String(err.datePeremption.message)}</small>:<span className="field-hint">Calculée automatiquement : collecte + {CONSERVATION_JOURS} jours (modifiable vers une date plus proche).</span>}</label><button className="primary-button" disabled={mutation.isPending}>{mutation.isPending?<><span className="spinner"/>Enregistrement…</>:<>Ajouter au stock<Plus/></>}</button></form><aside className="panel form-result"><div className={`result-icon ${mutation.data?'green':''}`}><Package/></div><h3>{mutation.data?'Poche enregistrée':'Traçabilité garantie'}</h3>{mutation.data?<><p>La poche est disponible pour les hôpitaux du réseau.</p><div className="result-facts"><span>Identifiant</span><strong>{mutation.data.pocheId}</strong><span>Banque</span><strong>{mutation.data.codeBanque}</strong></div><Link className="subtle-link" to="/banque/stocks">Voir le stock <ArrowRight/></Link></>:<p>Chaque poche est tracée par groupe sanguin et dates de validité afin de faciliter une distribution sûre.</p>}</aside></div></>}

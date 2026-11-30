@@ -1,7 +1,26 @@
+name: projet-soa
+
 services:
+  config-server:
+    build:
+      context: .
+      dockerfile: services/config-server/Dockerfile
+    ports:
+      - "8888:8888"
+    # Healthchecks : /actuator/health doit répondre avec "UP" (wget est présent dans les images)
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8888/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    networks:
+      - microservices-net
+    restart: unless-stopped
+
   postgresql:
     container_name: ms_pg_sql
-    image: postgres
+    image: postgres:16-alpine
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
@@ -36,9 +55,10 @@ services:
       - "9411:9411"
     networks:
       - microservices-net
+    restart: unless-stopped
 
   zookeeper:
-    image: confluentinc/cp-zookeeper:latest
+    image: confluentinc/cp-zookeeper:7.6.2
     container_name: zookeeper
     environment:
       ZOOKEEPER_SERVER_ID: 1
@@ -48,20 +68,23 @@ services:
       - "22181:2181"
     networks:
       - microservices-net
+
   kafka:
-    image: confluentinc/cp-kafka:latest
+    image: confluentinc/cp-kafka:7.6.2
     container_name: ms_kafka
     ports:
       - "9092:9092"
     depends_on:
       - zookeeper
     environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://localhost:9092
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:29092,PLAINTEXT_HOST://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
     networks:
       - microservices-net
 
@@ -69,8 +92,320 @@ services:
     container_name: ms-mail-dev
     image: maildev/maildev
     ports:
-      - 1080:1080
-      - 1025:1025
+      - "1080:1080"
+      - "1025:1025"
+    networks:
+      - microservices-net
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:25.0.6
+    container_name: keycloak
+    command: start-dev --import-realm
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:?Definir KEYCLOAK_ADMIN dans le fichier .env}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?Definir KEYCLOAK_ADMIN_PASSWORD dans le fichier .env}
+      KC_HTTP_PORT: 8090
+      KC_HOSTNAME: localhost
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+    ports:
+      - "8090:8090"
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+      - ./infra/keycloak/realm-hema.json:/opt/keycloak/data/import/realm-hema.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'exec 3<>/dev/tcp/127.0.0.1/9000 && echo -e \"GET /health/ready HTTP/1.1\\r\\nhost: localhost\\r\\nConnection: close\\r\\n\\r\" >&3 && grep -m 1 \"200 OK\" <&3'"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 90s
+    networks:
+      - microservices-net
+    restart: unless-stopped
+
+  discovery:
+    build:
+      context: .
+      dockerfile: services/discovery/Dockerfile
+    ports:
+      - "8761:8761"
+    environment:
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
+      EUREKA_INSTANCE_HOSTNAME: discovery
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8761/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    depends_on:
+      config-server:
+        condition: service_healthy
+    networks:
+      - microservices-net
+    restart: unless-stopped
+
+  dons_db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: dons_db
+      POSTGRES_USER: ${DB_USER:-dons_user}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-dons_password}
+    ports:
+      - "5436:5432"
+    volumes:
+      - dons_postgres:/var/lib/postgresql/data
+    networks:
+      - microservices-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  inventaire_db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: inventaire_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${INVENTAIRE_DB_PASSWORD:-postgres}
+    ports:
+      - "5435:5432"
+    volumes:
+      - inventaire_postgres:/var/lib/postgresql/data
+    networks:
+      - microservices-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d inventaire_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  registre_db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: registre_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${REGISTRE_DB_PASSWORD:-postgres}
+    ports:
+      - "5434:5432"
+    volumes:
+      - registre_postgres:/var/lib/postgresql/data
+    networks:
+      - microservices-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d registre_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  notification_db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: notification_db
+      POSTGRES_USER: ${NOTIFICATION_DB_USER:-notification_user}
+      POSTGRES_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notification_password}
+    ports:
+      - "5437:5432"
+    volumes:
+      - notification_postgres:/var/lib/postgresql/data
+    networks:
+      - microservices-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  dons:
+    build:
+      context: .
+      dockerfile: services/dons/Dockerfile
+    ports:
+      - "8081:8081"
+    environment:
+      DB_URL: jdbc:postgresql://dons_db:5432/dons_db
+      DB_USER: ${DB_USER:-dons_user}
+      DB_PASSWORD: ${DB_PASSWORD:-dons_password}
+      SPRING_PROFILES_ACTIVE: keycloak
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://discovery:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: dons
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-local-development-change-me}
+      KEYCLOAK_ISSUER_URI: http://localhost:8090/realms/hema
+      KEYCLOAK_JWK_SET_URI: http://keycloak:8090/realms/hema/protocol/openid-connect/certs
+      KEYCLOAK_ADMIN_CLIENT_ID: ${KEYCLOAK_ADMIN_CLIENT_ID}
+      KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET}
+      KEYCLOAK_ADMIN_BASE_URL: ${KEYCLOAK_ADMIN_BASE_URL}
+      KEYCLOAK_REALM: ${KEYCLOAK_REALM}
+      COMPTES_TEST_MDP: ${COMPTES_TEST_MDP:-Demo2026!}
+      INVENTAIRE_GRPC_ADDRESS: static://inventaire-service:9090
+      REGISTRE_URL: http://registre-service:8083/ws
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      NOTIFICATION_EMAIL_TOPIC: ${NOTIFICATION_EMAIL_TOPIC:-notifications.email}
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "1.0"
+    depends_on:
+      config-server:
+        condition: service_healthy
+      discovery:
+        condition: service_healthy
+      dons_db:
+        condition: service_healthy
+      inventaire-service:
+        condition: service_healthy
+      registre-service:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      zipkin:
+        condition: service_started
+    networks:
+      - microservices-net
+    restart: unless-stopped
+
+  gateway:
+    build:
+      context: .
+      dockerfile: services/gateway/Dockerfile
+    ports:
+      # Port interne 8080 → hôte 8082 (8080 hôte occupé par Oracle TNSLSNR).
+      - "8082:8080"
+    environment:
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://discovery:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: gateway
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    depends_on:
+      discovery:
+        condition: service_healthy
+      dons:
+        condition: service_started
+    networks:
+      - microservices-net
+    restart: unless-stopped
+
+  inventaire-service:
+    build:
+      context: .
+      dockerfile: services/inventaire-service/Dockerfile
+    ports:
+      # Port hôte 8080 occupé par Oracle TNSLSNR en local : REST remappé sur 8095.
+      # Le port interne reste 8080 (actuator/health, Eureka non-secure-port) ; gRPC 9090 inchangé.
+      - "8095:8080"
+      - "9090:9090"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://inventaire_db:5432/inventaire_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ${INVENTAIRE_DB_PASSWORD:-postgres}
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://discovery:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: inventaire-service
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      NOTIFICATION_EMAIL_TOPIC: ${NOTIFICATION_EMAIL_TOPIC:-notifications.email}
+      INVENTAIRE_STOCK_ALERT_RECIPIENT: ${INVENTAIRE_STOCK_ALERT_RECIPIENT:-stock-alerts@donsang.local}
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "1.0"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    depends_on:
+      inventaire_db:
+        condition: service_healthy
+      discovery:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      zipkin:
+        condition: service_started
+    networks:
+      - microservices-net
+    restart: unless-stopped
+
+  registre-service:
+    build:
+      context: .
+      dockerfile: services/registre-service/Dockerfile
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://registre_db:5432/registre_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ${REGISTRE_DB_PASSWORD:-postgres}
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://discovery:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: registre-service
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "1.0"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    depends_on:
+      registre_db:
+        condition: service_healthy
+      discovery:
+        condition: service_healthy
+      zipkin:
+        condition: service_started
+    networks:
+      - microservices-net
+    restart: unless-stopped
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_CONFIG_IMPORT: optional:configserver:http://config-server:8888
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      NOTIFICATION_EMAIL_TOPIC: ${NOTIFICATION_EMAIL_TOPIC:-notifications.email}
+      NOTIFICATION_KAFKA_GROUP: notification-service
+      MAIL_HOST: mail-dev
+      MAIL_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-no-reply@donsang.local}
+      EUREKA_CLIENT_SERVICE_URL_DEFAULTZONE: http://discovery:8761/eureka/
+      EUREKA_INSTANCE_HOSTNAME: notification-service
+      SPRING_DATASOURCE_URL: jdbc:postgresql://notification_db:5432/notification_db
+      SPRING_DATASOURCE_USERNAME: ${NOTIFICATION_DB_USER:-notification_user}
+      SPRING_DATASOURCE_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-notification_password}
+      NOTIFICATION_HISTORY_API_USERNAME: ${NOTIFICATION_HISTORY_API_USERNAME:-history}
+      NOTIFICATION_HISTORY_API_PASSWORD: ${NOTIFICATION_HISTORY_API_PASSWORD:-change-me-for-local-development}
+      MANAGEMENT_ZIPKIN_TRACING_ENDPOINT: http://zipkin:9411/api/v2/spans
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "1.0"
+    depends_on:
+      config-server:
+        condition: service_healthy
+      discovery:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      mail-dev:
+        condition: service_started
+      notification_db:
+        condition: service_healthy
+      zipkin:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8084/actuator/health | grep -q UP"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+    networks:
+      - microservices-net
+    restart: unless-stopped
 
 networks:
   microservices-net:
@@ -79,3 +414,8 @@ networks:
 volumes:
   postgres:
   pgadmin:
+  dons_postgres:
+  inventaire_postgres:
+  registre_postgres:
+  notification_postgres:
+  keycloak_data:

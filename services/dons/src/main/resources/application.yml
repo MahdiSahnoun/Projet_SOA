@@ -1,0 +1,130 @@
+# Service Dons : toute valeur sensible ou propre à l'environnement vient d'une variable d'environnement.
+server:
+  port: 8081
+
+spring:
+  application:
+    name: dons
+  config:
+    import: ${SPRING_CONFIG_IMPORT:optional:configserver:http://localhost:8888}
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5436/dons_db}   # dons_db du docker-compose.yml
+    username: ${DB_USER:dons_user}
+    password: ${DB_PASSWORD:dons_password}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: update          # suffisant pour le projet ; Flyway serait l'étape suivante
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    template:
+      observation-enabled: true
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        # Kafka injoignable : échec rapide (2 s) au lieu de 60 s par défaut
+        max.block.ms: ${KAFKA_MAX_BLOCK_MS:2000}
+
+app:
+  kafka:
+    email-topic: ${NOTIFICATION_EMAIL_TOPIC:notifications.email}
+
+# Client gRPC vers Inventaire (en Docker : static://inventaire-service:9090, fourni par docker-compose.yml)
+grpc:
+  client:
+    inventaire:
+      address: ${INVENTAIRE_GRPC_ADDRESS:static://localhost:9090}
+      negotiation-type: plaintext
+inventaire:
+  deadline-ms: ${INVENTAIRE_DEADLINE_MS:2000}
+
+# Client SOAP vers Registre
+registre:
+  url: ${REGISTRE_URL:http://localhost:8083/ws}
+  timeout-ms: ${REGISTRE_TIMEOUT_MS:2000}
+
+# JWT : pas de valeur par défaut, le service refuse de démarrer sans secret
+jwt:
+  secret: ${JWT_SECRET}
+  duree: ${JWT_DUREE:PT2H}
+
+comptes-test:
+  mot-de-passe: ${COMPTES_TEST_MDP:}
+
+# Cloud-native : santé pour le healthcheck Docker ; les logs restent sur la sortie standard
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,circuitbreakers
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    circuitbreakers:
+      enabled: true
+  tracing:
+    sampling:
+      probability: ${MANAGEMENT_TRACING_SAMPLING_PROBABILITY:1.0}
+  zipkin:
+    tracing:
+      endpoint: ${MANAGEMENT_ZIPKIN_TRACING_ENDPOINT:http://localhost:9411/api/v2/spans}
+
+# Résilience : un circuit par service distant ; les erreurs métier n'ouvrent pas le circuit
+resilience4j:
+  circuitbreaker:
+    configs:
+      defaut:
+        sliding-window-type: COUNT_BASED
+        sliding-window-size: 10
+        minimum-number-of-calls: 5
+        failure-rate-threshold: 50
+        wait-duration-in-open-state: 15s
+        permitted-number-of-calls-in-half-open-state: 2
+        register-health-indicator: true
+    instances:
+      registre:
+        base-config: defaut
+        ignore-exceptions:
+          - com.donsang.dons.erreur.DonneurInconnuException
+          - com.donsang.dons.erreur.ConflitException
+      inventaire:
+        base-config: defaut
+        ignore-exception-predicate: com.donsang.dons.client.ErreurMetierGrpc
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+# Keycloak Resource Server (actif uniquement avec le profil Spring 'keycloak').
+# Ces propriétés sont lues par KeycloakSecurityConfig via @Value et ignorées par
+# SecurityConfig (profil !keycloak) — aucun risque de régression.
+#
+# issuer-uri  : valeur exacte du claim « iss » inscrite par Keycloak dans chaque token.
+#               KC_HOSTNAME=localhost impose http://localhost:8090/realms/hema dans le claim,
+#               que le token soit émis depuis l'hôte ou depuis le réseau Docker interne.
+#               Cette valeur est identique dans les deux contextes.
+#
+# jwk-set-uri : URL pour télécharger les clés publiques RS256 (NimbusJwtDecoder).
+#               Valeur par défaut : localhost:8090 — fonctionne en développement local
+#               hors Docker (Keycloak sur l'hôte Windows) et couvre le cas où
+#               KEYCLOAK_JWK_SET_URI n'est pas défini.
+#               En Docker : KEYCLOAK_JWK_SET_URI=http://keycloak:8090/... doit être
+#               fourni car localhost:8090 est le loopback du conteneur dons (pas Keycloak).
+#               Le nom DNS Docker « keycloak » est résolu par le réseau microservices-net
+#               (HTTP 200 confirmé en Phase A).
+keycloak:
+  issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8090/realms/hema}
+  jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8090/realms/hema/protocol/openid-connect/certs}
+  # Client Admin Keycloak (API Admin + grant client_credentials) — utilisé par
+  # KeycloakAdminClient pour synchroniser les comptes (Phase C). Les valeurs viennent
+  # exclusivement de variables d'environnement : aucun secret n'est écrit dans ce fichier.
+  # En Docker : KEYCLOAK_ADMIN_BASE_URL=http://keycloak:8090 (réseau interne) ;
+  # hors Docker : la valeur par défaut localhost:8090 convient.
+  admin:
+    base-url: ${KEYCLOAK_ADMIN_BASE_URL:http://localhost:8090}
+    realm: ${KEYCLOAK_REALM:hema}
+    client-id: ${KEYCLOAK_ADMIN_CLIENT_ID:}
+    client-secret: ${KEYCLOAK_ADMIN_CLIENT_SECRET:}

@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Contrat SOAP du registre national des donneurs (système hérité simulé).
+  Spring-WS génère le WSDL à partir de ce fichier : chaque opération est
+  un couple d'éléments XxxRequest / XxxResponse.
+-->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:tns="http://donsang.com/registre/v1"
+           targetNamespace="http://donsang.com/registre/v1"
+           elementFormDefault="qualified">
+
+  <!-- Opération 1 : le donneur est-il connu du registre ? -->
+  <xs:element name="VerifierExistenceRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="identifiantNational" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="VerifierExistenceResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="existe" type="xs:boolean"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- Opération 2 : éligibilité. SOAP Fault si le donneur est inconnu. -->
+  <xs:element name="VerifierEligibiliteRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="identifiantNational" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="VerifierEligibiliteResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="eligible" type="xs:boolean"/>
+        <xs:element name="motif" type="xs:string" minOccurs="0"/>
+        <xs:element name="prochainDonPossible" type="xs:date" minOccurs="0"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- Opération 3 : enregistrement officiel. SOAP Fault si inconnu ou inéligible. -->
+  <xs:element name="EnregistrerDonRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="identifiantNational" type="xs:string"/>
+        <xs:element name="dateDon" type="xs:date"/>
+        <xs:element name="groupe" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="EnregistrerDonResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="numeroEnregistrement" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!-- Opération 4 : donneurs pouvant donner maintenant (alerte en cas de pénurie). -->
+  <xs:element name="ListerDonneursEligiblesRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="groupe" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="ListerDonneursEligiblesResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="identifiantNational" type="xs:string" minOccurs="0" maxOccurs="unbounded"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!--
+    Opération 5 : l'identité saisie à l'inscription concorde-t-elle avec le registre ?
+    Le registre ne renvoie jamais ses propres données (nom, prénom, groupe) : seulement
+    un drapeau de concordance par champ. Comparaison insensible à la casse, aux accents,
+    aux espaces et aux tirets. Donneur inconnu : existe=false (pas de Fault).
+    SOAP Fault si le groupe envoyé n'est pas un groupe valide.
+  -->
+  <xs:element name="VerifierIdentiteRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="identifiantNational" type="xs:string"/>
+        <xs:element name="nom" type="xs:string"/>
+        <xs:element name="prenom" type="xs:string"/>
+        <xs:element name="groupe" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="VerifierIdentiteResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="existe" type="xs:boolean"/>
+        <xs:element name="nomConcorde" type="xs:boolean"/>
+        <xs:element name="prenomConcorde" type="xs:boolean"/>
+        <xs:element name="groupeConcorde" type="xs:boolean"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!--
+    SOAP Faults : Spring-WS associe chaque élément XxxFault à l'opération Xxx
+    et génère le <wsdl:fault> correspondant dans le WSDL.
+  -->
+  <xs:complexType name="ErreurRegistre">
+    <xs:sequence>
+      <xs:element name="code" type="xs:string"/>      <!-- DONNEUR_INCONNU, DONNEUR_INELIGIBLE, GROUPE_INVALIDE -->
+      <xs:element name="message" type="xs:string"/>
+    </xs:sequence>
+  </xs:complexType>
+
+  <!-- Donneur inconnu -->
+  <xs:element name="VerifierEligibiliteFault" type="tns:ErreurRegistre"/>
+  <!-- Donneur inconnu, inéligible ou groupe sanguin invalide -->
+  <xs:element name="EnregistrerDonFault" type="tns:ErreurRegistre"/>
+  <!-- Groupe sanguin invalide -->
+  <xs:element name="ListerDonneursEligiblesFault" type="tns:ErreurRegistre"/>
+  <!-- Groupe sanguin invalide -->
+  <xs:element name="VerifierIdentiteFault" type="tns:ErreurRegistre"/>
+</xs:schema>
