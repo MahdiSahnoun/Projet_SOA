@@ -86,9 +86,25 @@ export const donService = {
   create: async (codeBanque: string) => (await api.post<Don>('/dons', { codeBanque })).data,
 }
 
+/**
+ * Dons sérialise ses pages au format Spring Data « VIA_DTO » (PagedModel) :
+ * { content, page: { size, number, totalElements, totalPages } }. Les écrans lisent un format plat.
+ */
+interface PageDons<T> { content: T[]; page: { size: number; number: number; totalElements: number; totalPages: number } }
+const versPageResult = <T,>({ content, page }: PageDons<T>): PageResult<T> => ({
+  content,
+  number: page.number,
+  size: page.size,
+  totalElements: page.totalElements,
+  totalPages: page.totalPages,
+  first: page.number === 0,
+  last: page.number >= page.totalPages - 1,
+  empty: content.length === 0,
+})
+
 export const demandeService = {
   /** Page de demandes de l'hôpital connecté, les plus récentes d'abord (Dons ne filtre ni statut ni urgence). */
-  list: async (page = 0, size = 20) => (await api.get<PageResult<Demande>>('/demandes', { params: { page, size, sort: 'dateDemande,desc' } })).data,
+  list: async (page = 0, size = 20) => versPageResult((await api.get<PageDons<Demande>>('/demandes', { params: { page, size, sort: 'dateDemande,desc' } })).data),
   get: async (id: string | number) => (await api.get<Demande>(`/demandes/${id}`)).data,
   /** 201 : ACCEPTEE avec allocations, ou EN_ATTENTE si le stock est insuffisant. */
   create: async (payload: NouvelleDemande) => (await api.post<Demande>('/demandes', payload)).data,

@@ -9,3 +9,11 @@
 .check-row,.auth-form>label.check-row,.action-form label.check-row{display:flex;align-items:center;gap:9px;color:#465568;font-size:11px;font-weight:600;cursor:pointer;margin-top:8px}
 .check-row input{width:15px;height:15px;accent-color:var(--red);flex:none}
 .check-row svg{width:16px;height:16px;color:var(--red);flex:none}
+
+/* Aide sous un champ de formulaire (ex. péremption calculée) */
+.action-form .field-hint{color:#929caa;font-size:9px;font-weight:500}
+/* Banque : ligne « groupe à surveiller » (vue d’ensemble) et états dans le tableau de gestion */
+.watch-row{display:grid;grid-template-columns:52px 1fr auto auto;align-items:center;gap:10px;font-size:10px;color:#435267}
+.low-label{font-size:8px;font-weight:600;color:#b8901c}
+.table-wrap .critical-label,.table-wrap .normal-label,.table-wrap .low-label,.watch-row .critical-label,.watch-row .low-label{text-align:left;font-size:9px}
+.table-meter{width:110px}
