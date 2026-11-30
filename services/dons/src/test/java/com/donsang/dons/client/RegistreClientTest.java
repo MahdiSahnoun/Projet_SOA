@@ -53,6 +53,7 @@ class RegistreClientTest {
     private final AtomicReference<String> cheminRequete = new AtomicReference<>();
     private final AtomicReference<String> contentTypeRequete = new AtomicReference<>();
     private final AtomicReference<String> corpsRequete = new AtomicReference<>();
+    private final AtomicReference<String> reponseSoap = new AtomicReference<>(REPONSE_SOAP);
 
     @BeforeEach
     void demarrerServeur() throws IOException {
@@ -91,6 +92,36 @@ class RegistreClientTest {
                 .contains(">B_POSITIF<");
     }
 
+    @Test
+    @DisplayName("verifierIdentite envoie nom, prénom et groupe, et mappe les drapeaux de concordance")
+    void verifierIdentite_envoieLeContratEtMappeLaReponse() {
+        reponseSoap.set("""
+                <soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/">
+                  <soapenv:Body>
+                    <ns:VerifierIdentiteResponse xmlns:ns="%s">
+                      <ns:existe>true</ns:existe>
+                      <ns:nomConcorde>true</ns:nomConcorde>
+                      <ns:prenomConcorde>false</ns:prenomConcorde>
+                      <ns:groupeConcorde>true</ns:groupeConcorde>
+                    </ns:VerifierIdentiteResponse>
+                  </soapenv:Body>
+                </soapenv:Envelope>
+                """.formatted(NAMESPACE));
+
+        IdentiteRegistre identite = registreClient.verifierIdentite(
+                "TN-00000001", "Ben Salah", "Ahmad", GroupeSanguin.O_NEGATIF);
+
+        assertThat(identite.verifiee()).isTrue();
+        assertThat(identite.existe()).isTrue();
+        assertThat(identite.champsDiscordants()).containsExactly("prénom");
+        assertThat(corpsRequete.get())
+                .contains("VerifierIdentiteRequest")
+                .contains(">TN-00000001<")
+                .contains(">Ben Salah<")
+                .contains(">Ahmad<")
+                .contains(">O_NEGATIF<");
+    }
+
     private void repondre(HttpExchange echange) throws IOException {
         methodeRequete.set(echange.getRequestMethod());
         cheminRequete.set(echange.getRequestURI().getPath());
@@ -98,7 +129,7 @@ class RegistreClientTest {
 
         corpsRequete.set(new String(lire(echange.getRequestBody()), StandardCharsets.UTF_8));
 
-        byte[] reponse = REPONSE_SOAP.getBytes(StandardCharsets.UTF_8);
+        byte[] reponse = reponseSoap.get().getBytes(StandardCharsets.UTF_8);
         echange.getResponseHeaders().add("Content-Type", "text/xml; charset=utf-8");
         echange.sendResponseHeaders(200, reponse.length);
         try (OutputStream sortie = echange.getResponseBody()) {

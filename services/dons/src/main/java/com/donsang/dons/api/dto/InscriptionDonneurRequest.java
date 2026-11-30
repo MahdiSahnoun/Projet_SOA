@@ -13,6 +13,7 @@ import jakarta.validation.constraints.Size;
 
 public record InscriptionDonneurRequest(
         @NotBlank @Size(max = 100) String nom,
+        @NotBlank @Size(max = 100) String prenom,
         @NotBlank @Email String email,
         @NotBlank @Size(min = 8, max = 100) String motDePasse,
         @Size(max = 20) String telephone,

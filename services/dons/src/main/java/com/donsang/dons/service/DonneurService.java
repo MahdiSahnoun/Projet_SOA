@@ -2,6 +2,7 @@ package com.donsang.dons.service;
 
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Locale;
 
 import org.slf4j.Logger;
@@ -12,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.donsang.dons.api.dto.DonneurReponse;
 import com.donsang.dons.api.dto.InscriptionDonneurRequest;
+import com.donsang.dons.client.IdentiteRegistre;
 import com.donsang.dons.client.KeycloakAdminClient;
 import com.donsang.dons.client.KeycloakRole;
 import com.donsang.dons.client.KeycloakUtilisateur;
@@ -87,7 +89,8 @@ public class DonneurService {
         }
 
         Donneur donneur = new Donneur();
-        donneur.setNom(r.nom());
+        // Nom affiché (mails, profil) : « Prénom Nom » ; pas de nouvelle colonne en base
+        donneur.setNom(r.prenom().trim() + " " + r.nom().trim());
         donneur.setEmail(email);
         donneur.setTelephone(r.telephone());
         donneur.setIdentifiantNational(r.identifiantNational());
@@ -100,15 +103,29 @@ public class DonneurService {
         if (!donneur.estMajeur(LocalDate.now(clock))) {
             throw new RequeteInvalideException("Le donneur doit être majeur");
         }
-        // 4. Appel SOAP VerifierExistence (repli : accepté si le Registre est injoignable)
-        if (!registre.existe(r.identifiantNational())) {
+        // 4. Appel SOAP VerifierIdentite : l'identifiant existe-t-il, et le nom, le prénom
+        //    et le groupe sanguin saisis sont-ils ceux du registre national ?
+        //    (repli : accepté si le Registre est injoignable, comme avant)
+        IdentiteRegistre identite = registre.verifierIdentite(
+                r.identifiantNational(), r.nom(), r.prenom(), r.groupeSanguin());
+        if (!identite.existe()) {
             throw new RequeteInvalideException("Identifiant inconnu du registre national");
+        }
+        List<String> ecarts = identite.champsDiscordants();
+        if (!ecarts.isEmpty()) {
+            throw new RequeteInvalideException(
+                    "Les informations saisies ne correspondent pas au registre national : "
+                            + String.join(", ", ecarts));
+        }
+        if (!identite.verifiee()) {
+            LOGGER.warn("Registre injoignable : identité de {} non vérifiée à l'inscription",
+                    r.identifiantNational());
         }
 
         // 5-6. Création du compte Keycloak (username = email, emailVerified = false) ;
         //      échec ici → aucune insertion PostgreSQL et donc aucune compensation.
         String keycloakId = keycloakAdmin.creerUtilisateur(
-                KeycloakUtilisateur.nouveau(email, email, r.motDePasse(), r.nom(), null));
+                KeycloakUtilisateur.nouveau(email, email, r.motDePasse(), r.prenom(), r.nom()));
 
         // 7-8. Rôle realm DONNEUR puis attribution ; tout échec → compensation.
         try {

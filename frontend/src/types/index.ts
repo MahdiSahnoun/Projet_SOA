@@ -12,7 +12,7 @@ export interface SessionOidc { role: Role; nom?: string; email?: string }
 /** DonneurReponse — GET /donneurs/me, POST /auth/signup. */
 export interface Donneur { id: number; nom: string; email: string; groupeSanguin: BloodType; dateDernierDon: string | null; accepteAlertesDon: boolean }
 /** InscriptionDonneurRequest — POST /auth/signup (public). */
-export interface InscriptionDonneur { nom: string; email: string; motDePasse: string; telephone?: string; identifiantNational: string; dateNaissance: string; poids: number; groupeSanguin: BloodType; accepteAlertesDon: boolean }
+export interface InscriptionDonneur { nom: string; prenom: string; email: string; motDePasse: string; telephone?: string; identifiantNational: string; dateNaissance: string; poids: number; groupeSanguin: BloodType; accepteAlertesDon: boolean }
 
 /** DonReponse — POST /dons (201 ACCEPTEE/REFUSEE, 202 EN_ATTENTE), GET /dons, GET /dons/{id}. */
 export interface Don { id: number; statut: Status; groupeSanguin: BloodType; codeBanque: string; dateService: string; motif: string | null; numeroEnregistrement: string | null }

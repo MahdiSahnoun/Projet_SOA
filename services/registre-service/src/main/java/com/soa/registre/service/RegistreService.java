@@ -9,12 +9,14 @@ import com.soa.registre.repository.DonneurRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.Period;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Logique métier du service Registre. Les règles d'éligibilité ne sont écrites
@@ -49,6 +51,38 @@ public class RegistreService {
     @Transactional(readOnly = true)
     public boolean verifierExistence(String identifiantNational) {
         return donneurRepository.existsById(identifiantNational);
+    }
+
+    // ----------------------------------------------------------------
+    // VerifierIdentite : l'identité saisie à l'inscription concorde-t-elle ?
+    // ----------------------------------------------------------------
+
+    /**
+     * Compare nom, prénom et groupe sanguin saisis avec ceux du registre.
+     * Donneur inconnu : existe=false, sans Fault. Groupe invalide : Fault Client.
+     */
+    @Transactional(readOnly = true)
+    public ResultatIdentite verifierIdentite(String identifiantNational, String nom, String prenom,
+                                             String groupe) {
+        GroupeSanguin groupeSaisi = groupeSanguin(groupe);   // Fault Client si groupe inconnu
+        return donneurRepository.findById(identifiantNational)
+                .map(d -> new ResultatIdentite(true,
+                        normaliser(d.getNom()).equals(normaliser(nom)),
+                        normaliser(d.getPrenom()).equals(normaliser(prenom)),
+                        d.getGroupeSanguin() == groupeSaisi))
+                .orElseGet(ResultatIdentite::inconnu);
+    }
+
+    /**
+     * Forme de comparaison d'un nom : sans accents, en minuscules, tirets / apostrophes
+     * et espaces multiples ramenés à un seul espace (« BEN-SALAH » = « Ben Salah »).
+     */
+    static String normaliser(String valeur) {
+        if (valeur == null) {
+            return "";
+        }
+        String sansAccents = Normalizer.normalize(valeur, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
+        return sansAccents.replaceAll("[\\s\\-'’]+", " ").trim().toLowerCase(Locale.ROOT);
     }
 
     // ----------------------------------------------------------------

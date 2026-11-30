@@ -22,6 +22,8 @@ import com.donsang.registre.v1.VerifierEligibiliteRequest;
 import com.donsang.registre.v1.VerifierEligibiliteResponse;
 import com.donsang.registre.v1.VerifierExistenceRequest;
 import com.donsang.registre.v1.VerifierExistenceResponse;
+import com.donsang.registre.v1.VerifierIdentiteRequest;
+import com.donsang.registre.v1.VerifierIdentiteResponse;
 
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 
@@ -45,17 +47,58 @@ public class RegistreClient {
     public List<String> listerDonneursEligibles(GroupeSanguin groupe) {
         ListerDonneursEligiblesRequest requete = new ListerDonneursEligiblesRequest();
         requete.setGroupe(groupe.name());
-        ListerDonneursEligiblesResponse reponse =
-                (ListerDonneursEligiblesResponse) registreTemplate.marshalSendAndReceive(requete);
-        return List.copyOf(reponse.getIdentifiantNational());
+        try {
+            ListerDonneursEligiblesResponse reponse =
+                    (ListerDonneursEligiblesResponse) registreTemplate.marshalSendAndReceive(requete);
+            return List.copyOf(reponse.getIdentifiantNational());
+        } catch (SoapFaultClientException fault) {
+            // Fault « Client » = refus métier : ne doit pas être compté comme une panne
+            throw traduire(fault, null);
+        }
     }
 
     @CircuitBreaker(name = REGISTRE, fallbackMethod = "repliExistence")
     public boolean existe(String identifiantNational) {
         VerifierExistenceRequest requete = new VerifierExistenceRequest();
         requete.setIdentifiantNational(identifiantNational);
-        VerifierExistenceResponse reponse = (VerifierExistenceResponse) registreTemplate.marshalSendAndReceive(requete);
-        return reponse.isExiste();
+        try {
+            VerifierExistenceResponse reponse =
+                    (VerifierExistenceResponse) registreTemplate.marshalSendAndReceive(requete);
+            return reponse.isExiste();
+        } catch (SoapFaultClientException fault) {
+            throw traduire(fault, identifiantNational);
+        }
+    }
+
+    /**
+     * Inscription : le nom, le prénom et le groupe saisis concordent-ils avec le registre ?
+     * Registre injoignable → {@link IdentiteRegistre#nonVerifiee()} (repli, comme VerifierExistence).
+     */
+    @CircuitBreaker(name = REGISTRE, fallbackMethod = "repliIdentite")
+    public IdentiteRegistre verifierIdentite(String identifiantNational, String nom, String prenom,
+                                             GroupeSanguin groupe) {
+        VerifierIdentiteRequest requete = new VerifierIdentiteRequest();
+        requete.setIdentifiantNational(identifiantNational);
+        requete.setNom(nom);
+        requete.setPrenom(prenom);
+        requete.setGroupe(groupe.name());
+        try {
+            VerifierIdentiteResponse reponse =
+                    (VerifierIdentiteResponse) registreTemplate.marshalSendAndReceive(requete);
+            return new IdentiteRegistre(true, reponse.isExiste(), reponse.isNomConcorde(),
+                    reponse.isPrenomConcorde(), reponse.isGroupeConcorde());
+        } catch (SoapFaultClientException fault) {
+            throw traduire(fault, identifiantNational);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private IdentiteRegistre repliIdentite(String identifiantNational, String nom, String prenom,
+                                           GroupeSanguin groupe, Throwable erreur) {
+        if (estMetier(erreur)) {
+            throw (RuntimeException) erreur;
+        }
+        return IdentiteRegistre.nonVerifiee();
     }
 
     @SuppressWarnings("unused")
@@ -98,6 +141,9 @@ public class RegistreClient {
     /** Registre injoignable à l'inscription : on accepte, l'éligibilité sera revérifiée au moment du don. */
     @SuppressWarnings("unused")
     private boolean repliExistence(String identifiantNational, Throwable erreur) {
+        if (estMetier(erreur)) {
+            throw (RuntimeException) erreur;
+        }
         return true;
     }
 

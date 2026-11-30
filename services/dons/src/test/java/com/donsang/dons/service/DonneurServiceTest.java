@@ -3,6 +3,7 @@ package com.donsang.dons.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -27,6 +28,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 import com.donsang.dons.api.dto.DonneurReponse;
 import com.donsang.dons.api.dto.InscriptionDonneurRequest;
+import com.donsang.dons.client.IdentiteRegistre;
 import com.donsang.dons.client.KeycloakAdminClient;
 import com.donsang.dons.client.KeycloakRole;
 import com.donsang.dons.client.KeycloakUtilisateur;
@@ -37,6 +39,7 @@ import com.donsang.dons.domaine.Donneur;
 import com.donsang.dons.domaine.GroupeSanguin;
 import com.donsang.dons.erreur.ConflitException;
 import com.donsang.dons.erreur.KeycloakAdminIndisponibleException;
+import com.donsang.dons.erreur.RequeteInvalideException;
 import com.donsang.dons.erreur.ServiceIndisponibleException;
 import com.donsang.dons.notification.EmailNotificationEvent;
 import com.donsang.dons.notification.EmailNotificationPublisher;
@@ -86,7 +89,7 @@ class DonneurServiceTest {
     }
 
     private static InscriptionDonneurRequest requete(String email) {
-        return new InscriptionDonneurRequest("Sami", email, MOT_DE_PASSE, "+21600000000",
+        return new InscriptionDonneurRequest("Trabelsi", "Sami", email, MOT_DE_PASSE, "+21600000000",
                 ID_NATIONAL, LocalDate.of(1994, 5, 12), 70f, GroupeSanguin.A_POSITIF, true);
     }
 
@@ -98,7 +101,7 @@ class DonneurServiceTest {
     private void preconditionsNominales() {
         when(utilisateurs.existsByEmail(EMAIL)).thenReturn(false);
         when(donneurs.existsByIdentifiantNational(ID_NATIONAL)).thenReturn(false);
-        when(registre.existe(ID_NATIONAL)).thenReturn(true);
+        when(registre.verifierIdentite(eq(ID_NATIONAL), any(), any(), any())).thenReturn(IdentiteRegistre.concordante());
         when(passwordEncoder.encode(MOT_DE_PASSE)).thenReturn(HASH_BCRYPT);
     }
 
@@ -167,7 +170,7 @@ class DonneurServiceTest {
     void normalise_ladresse_email_en_minuscules_avant_tout_traitement() {
         when(utilisateurs.existsByEmail(EMAIL)).thenReturn(false);
         when(donneurs.existsByIdentifiantNational(ID_NATIONAL)).thenReturn(false);
-        when(registre.existe(ID_NATIONAL)).thenReturn(true);
+        when(registre.verifierIdentite(eq(ID_NATIONAL), any(), any(), any())).thenReturn(IdentiteRegistre.concordante());
         when(passwordEncoder.encode(MOT_DE_PASSE)).thenReturn(HASH_BCRYPT);
         enregistrementReussi();
         when(keycloakAdmin.creerUtilisateur(any(KeycloakUtilisateur.class))).thenReturn(UUID_KEYCLOAK);
@@ -218,6 +221,83 @@ class DonneurServiceTest {
 
         verify(keycloakAdmin, never()).creerUtilisateur(any());
         verify(enregistrement, never()).enregistrer(any());
+    }
+
+    // ------------------------------------------------------------------ identité (registre SOAP)
+
+    @Test
+    void envoie_nom_prenom_et_groupe_saisis_au_registre() {
+        preconditionsNominales();
+        enregistrementReussi();
+        when(keycloakAdmin.creerUtilisateur(any(KeycloakUtilisateur.class))).thenReturn(UUID_KEYCLOAK);
+        when(keycloakAdmin.trouverRoleRealm("DONNEUR")).thenReturn(Optional.of(new KeycloakRole("r", "DONNEUR")));
+
+        service.inscrire(requete());
+
+        verify(registre).verifierIdentite(ID_NATIONAL, "Trabelsi", "Sami", GroupeSanguin.A_POSITIF);
+        ArgumentCaptor<KeycloakUtilisateur> capteur = ArgumentCaptor.forClass(KeycloakUtilisateur.class);
+        verify(keycloakAdmin).creerUtilisateur(capteur.capture());
+        assertThat(capteur.getValue().firstName()).isEqualTo("Sami");
+        assertThat(capteur.getValue().lastName()).isEqualTo("Trabelsi");
+        ArgumentCaptor<Donneur> capteurDonneur = ArgumentCaptor.forClass(Donneur.class);
+        verify(enregistrement).enregistrer(capteurDonneur.capture());
+        assertThat(capteurDonneur.getValue().getNom()).isEqualTo("Sami Trabelsi");
+    }
+
+    @Test
+    void nom_et_groupe_differents_du_registre_refuse_sans_contacter_keycloak() {
+        when(utilisateurs.existsByEmail(EMAIL)).thenReturn(false);
+        when(donneurs.existsByIdentifiantNational(ID_NATIONAL)).thenReturn(false);
+        when(registre.verifierIdentite(eq(ID_NATIONAL), any(), any(), any()))
+                .thenReturn(new IdentiteRegistre(true, true, false, true, false));
+
+        assertThatThrownBy(() -> service.inscrire(requete()))
+                .isInstanceOf(RequeteInvalideException.class)
+                .hasMessage("Les informations saisies ne correspondent pas au registre national : "
+                        + "nom, groupe sanguin");
+
+        verify(keycloakAdmin, never()).creerUtilisateur(any());
+        verify(enregistrement, never()).enregistrer(any());
+    }
+
+    @Test
+    void prenom_different_du_registre_refuse() {
+        when(utilisateurs.existsByEmail(EMAIL)).thenReturn(false);
+        when(donneurs.existsByIdentifiantNational(ID_NATIONAL)).thenReturn(false);
+        when(registre.verifierIdentite(eq(ID_NATIONAL), any(), any(), any()))
+                .thenReturn(new IdentiteRegistre(true, true, true, false, true));
+
+        assertThatThrownBy(() -> service.inscrire(requete()))
+                .isInstanceOf(RequeteInvalideException.class)
+                .hasMessageEndingWith(": prénom");
+
+        verify(keycloakAdmin, never()).creerUtilisateur(any());
+    }
+
+    @Test
+    void identifiant_inconnu_du_registre_refuse() {
+        when(utilisateurs.existsByEmail(EMAIL)).thenReturn(false);
+        when(donneurs.existsByIdentifiantNational(ID_NATIONAL)).thenReturn(false);
+        when(registre.verifierIdentite(eq(ID_NATIONAL), any(), any(), any()))
+                .thenReturn(new IdentiteRegistre(true, false, false, false, false));
+
+        assertThatThrownBy(() -> service.inscrire(requete()))
+                .isInstanceOf(RequeteInvalideException.class)
+                .hasMessage("Identifiant inconnu du registre national");
+
+        verify(keycloakAdmin, never()).creerUtilisateur(any());
+    }
+
+    @Test
+    void registre_injoignable_inscription_acceptee_comme_avant() {
+        preconditionsNominales();
+        when(registre.verifierIdentite(eq(ID_NATIONAL), any(), any(), any()))
+                .thenReturn(IdentiteRegistre.nonVerifiee());
+        enregistrementReussi();
+        when(keycloakAdmin.creerUtilisateur(any(KeycloakUtilisateur.class))).thenReturn(UUID_KEYCLOAK);
+        when(keycloakAdmin.trouverRoleRealm("DONNEUR")).thenReturn(Optional.of(new KeycloakRole("r", "DONNEUR")));
+
+        assertThat(service.inscrire(requete()).id()).isEqualTo(42L);
     }
 
     // ------------------------------------------------------------------ Keycloak (création)

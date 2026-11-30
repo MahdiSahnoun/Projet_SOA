@@ -8,10 +8,13 @@ import com.donsang.registre.v1.VerifierEligibiliteRequest;
 import com.donsang.registre.v1.VerifierEligibiliteResponse;
 import com.donsang.registre.v1.VerifierExistenceRequest;
 import com.donsang.registre.v1.VerifierExistenceResponse;
+import com.donsang.registre.v1.VerifierIdentiteRequest;
+import com.donsang.registre.v1.VerifierIdentiteResponse;
 import com.soa.registre.domain.Donneur;
 import com.soa.registre.domain.GroupeSanguin;
 import com.soa.registre.service.RegistreService;
 import com.soa.registre.service.ResultatEligibilite;
+import com.soa.registre.service.ResultatIdentite;
 import org.springframework.ws.server.endpoint.annotation.Endpoint;
 import org.springframework.ws.server.endpoint.annotation.PayloadRoot;
 import org.springframework.ws.server.endpoint.annotation.RequestPayload;
@@ -57,6 +60,24 @@ public class RegistreEndpoint {
     public VerifierExistenceResponse verifierExistence(@RequestPayload VerifierExistenceRequest request) {
         VerifierExistenceResponse response = new VerifierExistenceResponse();
         response.setExiste(registreService.verifierExistence(request.getIdentifiantNational()));
+        return response;
+    }
+
+    // ----------------------------------------------------------------
+    // VerifierIdentite (inscription : nom, prénom et groupe concordent-ils ?)
+    // ----------------------------------------------------------------
+
+    @PayloadRoot(namespace = NAMESPACE, localPart = "VerifierIdentiteRequest")
+    @ResponsePayload
+    public VerifierIdentiteResponse verifierIdentite(@RequestPayload VerifierIdentiteRequest request) {
+        ResultatIdentite resultat = registreService.verifierIdentite(request.getIdentifiantNational(),
+                request.getNom(), request.getPrenom(), request.getGroupe());
+
+        VerifierIdentiteResponse response = new VerifierIdentiteResponse();
+        response.setExiste(resultat.existe());
+        response.setNomConcorde(resultat.nomConcorde());
+        response.setPrenomConcorde(resultat.prenomConcorde());
+        response.setGroupeConcorde(resultat.groupeConcorde());
         return response;
     }
 

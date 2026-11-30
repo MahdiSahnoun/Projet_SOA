@@ -78,6 +78,34 @@
   </xs:element>
 
   <!--
+    Opération 5 : l'identité saisie à l'inscription concorde-t-elle avec le registre ?
+    Le registre ne renvoie jamais ses propres données (nom, prénom, groupe) : seulement
+    un drapeau de concordance par champ. Comparaison insensible à la casse, aux accents,
+    aux espaces et aux tirets. Donneur inconnu : existe=false (pas de Fault).
+    SOAP Fault si le groupe envoyé n'est pas un groupe valide.
+  -->
+  <xs:element name="VerifierIdentiteRequest">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="identifiantNational" type="xs:string"/>
+        <xs:element name="nom" type="xs:string"/>
+        <xs:element name="prenom" type="xs:string"/>
+        <xs:element name="groupe" type="xs:string"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="VerifierIdentiteResponse">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:element name="existe" type="xs:boolean"/>
+        <xs:element name="nomConcorde" type="xs:boolean"/>
+        <xs:element name="prenomConcorde" type="xs:boolean"/>
+        <xs:element name="groupeConcorde" type="xs:boolean"/>
+      </xs:sequence>
+    </xs:complexType>
+  </xs:element>
+
+  <!--
     SOAP Faults : Spring-WS associe chaque élément XxxFault à l'opération Xxx
     et génère le <wsdl:fault> correspondant dans le WSDL.
   -->
@@ -94,4 +122,6 @@
   <xs:element name="EnregistrerDonFault" type="tns:ErreurRegistre"/>
   <!-- Groupe sanguin invalide -->
   <xs:element name="ListerDonneursEligiblesFault" type="tns:ErreurRegistre"/>
+  <!-- Groupe sanguin invalide -->
+  <xs:element name="VerifierIdentiteFault" type="tns:ErreurRegistre"/>
 </xs:schema>

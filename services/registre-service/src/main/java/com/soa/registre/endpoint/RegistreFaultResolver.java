@@ -34,7 +34,8 @@ public class RegistreFaultResolver extends SoapFaultAnnotationExceptionResolver 
 
     /** Éléments de fault déclarés dans registre.xsd (et donc dans le WSDL). */
     private static final Set<String> FAULTS_DECLARES = Set.of(
-            "VerifierEligibiliteFault", "EnregistrerDonFault", "ListerDonneursEligiblesFault");
+            "VerifierEligibiliteFault", "EnregistrerDonFault", "ListerDonneursEligiblesFault",
+            "VerifierIdentiteFault");
 
     private final JAXBContext jaxbContext;
 

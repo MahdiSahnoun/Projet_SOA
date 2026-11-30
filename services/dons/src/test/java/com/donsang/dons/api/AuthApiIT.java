@@ -28,6 +28,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.donsang.dons.Fixtures;
 import com.donsang.dons.client.InventaireClient;
+import com.donsang.dons.client.IdentiteRegistre;
 import com.donsang.dons.client.KeycloakAdminClient;
 import com.donsang.dons.client.KeycloakRole;
 import com.donsang.dons.client.KeycloakUtilisateur;
@@ -88,7 +89,7 @@ class AuthApiIT {
 
     private static String corps(String email, String idNational) {
         return """
-                {"nom":"Sami","email":"%s","motDePasse":"MotDePasse-Test-1",
+                {"nom":"Trabelsi","prenom":"Sami","email":"%s","motDePasse":"MotDePasse-Test-1",
                  "identifiantNational":"%s","dateNaissance":"1994-05-12",
                  "poids":70,"groupeSanguin":"A_POSITIF"}""".formatted(email, idNational);
     }
@@ -127,7 +128,7 @@ class AuthApiIT {
 
     @Test
     void inscriptionDonneur_cree_le_compte_keycloak_attribue_le_role_et_enregistre_luuid() throws Exception {
-        when(registre.existe(anyString())).thenReturn(true);
+        when(registre.verifierIdentite(anyString(), any(), any(), any())).thenReturn(IdentiteRegistre.concordante());
         String suffixe = suffixe();
         String email = "sami-" + suffixe + "@test.tn";
         String uuid = keycloakOperationnel();
@@ -155,7 +156,7 @@ class AuthApiIT {
 
     @Test
     void inscriptionDonneur_publique_renvoie201SansMotDePasse() throws Exception {
-        when(registre.existe(anyString())).thenReturn(true);
+        when(registre.verifierIdentite(anyString(), any(), any(), any())).thenReturn(IdentiteRegistre.concordante());
         String suffixe = suffixe();
         keycloakOperationnel();
 
@@ -168,7 +169,7 @@ class AuthApiIT {
 
     @Test
     void signupDonneur_publique_renvoie201SansMotDePasseNiJeton() throws Exception {
-        when(registre.existe(anyString())).thenReturn(true);
+        when(registre.verifierIdentite(anyString(), any(), any(), any())).thenReturn(IdentiteRegistre.concordante());
         String suffixe = suffixe();
         keycloakOperationnel();
 
@@ -182,12 +183,12 @@ class AuthApiIT {
 
     @Test
     void inscriptionDonneurMineur_renvoie400() throws Exception {
-        when(registre.existe(anyString())).thenReturn(true);
+        when(registre.verifierIdentite(anyString(), any(), any(), any())).thenReturn(IdentiteRegistre.concordante());
         String suffixe = suffixe();
         String naissance = java.time.LocalDate.now().minusYears(16).toString();
 
         mvc.perform(post("/api/v1/donneurs").contentType(APPLICATION_JSON).content("""
-                        {"nom":"Ali","email":"ali-%s@test.tn","motDePasse":"MotDePasse-Test-1",
+                        {"nom":"Ben Ali","prenom":"Ali","email":"ali-%s@test.tn","motDePasse":"MotDePasse-Test-1",
                          "identifiantNational":"TN-%s","dateNaissance":"%s",
                          "poids":60,"groupeSanguin":"B_POSITIF"}""".formatted(suffixe, suffixe, naissance)))
                 .andExpect(status().isBadRequest());
@@ -225,7 +226,7 @@ class AuthApiIT {
 
     @Test
     void inscriptionDonneur_keycloak_indisponible_renvoie503_sans_insertion_postgresql() throws Exception {
-        when(registre.existe(anyString())).thenReturn(true);
+        when(registre.verifierIdentite(anyString(), any(), any(), any())).thenReturn(IdentiteRegistre.concordante());
         when(keycloakAdmin.creerUtilisateur(any(KeycloakUtilisateur.class)))
                 .thenThrow(new KeycloakAdminIndisponibleException(new RuntimeException("anom")));
         String suffixe = suffixe();
@@ -241,7 +242,7 @@ class AuthApiIT {
 
     @Test
     void inscriptionDonneur_email_deja_present_dans_keycloak_renvoie409_sans_compensation() throws Exception {
-        when(registre.existe(anyString())).thenReturn(true);
+        when(registre.verifierIdentite(anyString(), any(), any(), any())).thenReturn(IdentiteRegistre.concordante());
         when(keycloakAdmin.creerUtilisateur(any(KeycloakUtilisateur.class)))
                 .thenThrow(new ConflitException("Un compte Keycloak existe déjà avec cet email"));
         String suffixe = suffixe();
@@ -258,7 +259,7 @@ class AuthApiIT {
 
     @Test
     void inscriptionDonneur_echec_postgresql_compense_le_compte_keycloak_et_renvoie409() throws Exception {
-        when(registre.existe(anyString())).thenReturn(true);
+        when(registre.verifierIdentite(anyString(), any(), any(), any())).thenReturn(IdentiteRegistre.concordante());
         // Un compte local porte déjà cet UUID : l'INSERT violera la contrainte unique keycloak_id.
         String uuidEnConflit = "uuid-conflit-" + UUID.randomUUID();
         Donneur existant = Fixtures.donneur();

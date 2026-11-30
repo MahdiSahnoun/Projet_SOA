@@ -459,9 +459,15 @@ components:
           description: Durée de validité en secondes.
     InscriptionDonneurRequest:
       type: object
-      required: [nom, email, motDePasse, identifiantNational, dateNaissance, poids, groupeSanguin]
+      required: [nom, prenom, email, motDePasse, identifiantNational, dateNaissance, poids, groupeSanguin]
+      description: >-
+        Le nom, le prénom et le groupe sanguin doivent correspondre au registre national
+        (opération SOAP VerifierIdentite), sinon 400.
       properties:
         nom:
+          type: string
+          maxLength: 100
+        prenom:
           type: string
           maxLength: 100
         email:

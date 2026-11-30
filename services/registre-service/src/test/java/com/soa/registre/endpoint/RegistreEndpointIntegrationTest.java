@@ -143,6 +143,44 @@ class RegistreEndpointIntegrationTest {
                 .andExpect(xpath("/r:VerifierExistenceResponse/r:existe", PREFIXES).evaluatesTo("false"));
     }
 
+    // ------------------------------------------------------------ VerifierIdentite
+
+    /** TN-00000001 = Ben Salah Ahmed, O_NEGATIF : casse, accents et tirets ignorés. */
+    @Test
+    void verifierIdentite_toutConcorde_memeAvecCasseEtTiret() {
+        client.sendRequest(withPayload(verifierIdentite("TN-00000001", "BEN-SALAH", "ahmed", "O_NEGATIF")))
+                .andExpect(noFault())
+                .andExpect(xpath("/r:VerifierIdentiteResponse/r:existe", PREFIXES).evaluatesTo("true"))
+                .andExpect(xpath("/r:VerifierIdentiteResponse/r:nomConcorde", PREFIXES).evaluatesTo("true"))
+                .andExpect(xpath("/r:VerifierIdentiteResponse/r:prenomConcorde", PREFIXES).evaluatesTo("true"))
+                .andExpect(xpath("/r:VerifierIdentiteResponse/r:groupeConcorde", PREFIXES).evaluatesTo("true"));
+    }
+
+    @Test
+    void verifierIdentite_nomEtGroupeDifferents() {
+        client.sendRequest(withPayload(verifierIdentite("TN-00000001", "Trabelsi", "Ahmed", "A_POSITIF")))
+                .andExpect(noFault())
+                .andExpect(xpath("/r:VerifierIdentiteResponse/r:existe", PREFIXES).evaluatesTo("true"))
+                .andExpect(xpath("/r:VerifierIdentiteResponse/r:nomConcorde", PREFIXES).evaluatesTo("false"))
+                .andExpect(xpath("/r:VerifierIdentiteResponse/r:prenomConcorde", PREFIXES).evaluatesTo("true"))
+                .andExpect(xpath("/r:VerifierIdentiteResponse/r:groupeConcorde", PREFIXES).evaluatesTo("false"));
+    }
+
+    @Test
+    void verifierIdentite_donneurInconnu_existeFalseSansFault() {
+        client.sendRequest(withPayload(verifierIdentite("TN-99999999", "Ben Salah", "Ahmed", "O_NEGATIF")))
+                .andExpect(noFault())
+                .andExpect(xpath("/r:VerifierIdentiteResponse/r:existe", PREFIXES).evaluatesTo("false"));
+    }
+
+    @Test
+    void verifierIdentite_groupeInvalide_faultAvecDetail() {
+        client.sendRequest(withPayload(verifierIdentite("TN-00000001", "Ben Salah", "Ahmed", "Z_POSITIF")))
+                .andExpect(clientOrSenderFault())
+                .andExpect(faultClientCommencantPar("Groupe sanguin invalide"))
+                .andExpect(detailDeFault("VerifierIdentiteFault", "GROUPE_INVALIDE", "Groupe sanguin invalide"));
+    }
+
     // ------------------------------------------------------------ ListerDonneursEligibles
 
     @Test
@@ -179,6 +217,16 @@ class RegistreEndpointIntegrationTest {
         return new StringSource("<r:" + element + " xmlns:r='" + NS + "'>"
                 + "<r:identifiantNational>" + identifiantNational + "</r:identifiantNational>"
                 + "</r:" + element + ">");
+    }
+
+    private static StringSource verifierIdentite(String identifiantNational, String nom, String prenom,
+                                                 String groupe) {
+        return new StringSource("<r:VerifierIdentiteRequest xmlns:r='" + NS + "'>"
+                + "<r:identifiantNational>" + identifiantNational + "</r:identifiantNational>"
+                + "<r:nom>" + nom + "</r:nom>"
+                + "<r:prenom>" + prenom + "</r:prenom>"
+                + "<r:groupe>" + groupe + "</r:groupe>"
+                + "</r:VerifierIdentiteRequest>");
     }
 
     private static StringSource enregistrerDon(String identifiantNational, String groupe) {
